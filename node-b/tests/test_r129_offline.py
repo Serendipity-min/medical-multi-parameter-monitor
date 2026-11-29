@@ -21,7 +21,11 @@ class R129Tests(unittest.TestCase):
 
     def test_wiring(self):
         for ttl in (self.site['USB_TTL'], 'disconnected'):
-            self.assertTrue(installer.site_ready('B', dict(self.site, USB_TTL=ttl), installer.R129_SCOPE))
+            for pads in ('none', 'pads_on_skin_all_leads_off'):
+                self.assertTrue(installer.site_ready('B', dict(self.site, USB_TTL=ttl, electrodes_on_person=pads),
+                                                     installer.R129_SCOPE))
+        for pads in ('pads_on_skin_leads_on', 'connected'):
+            self.assertFalse(installer.site_ready('B', dict(self.site, electrodes_on_person=pads), installer.R129_SCOPE))
         for key in self.site:
             self.assertFalse(installer.site_ready('B', dict(self.site, **{key: 'unknown'}), installer.R129_SCOPE))
         self.assertFalse(installer.site_ready('C', self.site, installer.R129_SCOPE))

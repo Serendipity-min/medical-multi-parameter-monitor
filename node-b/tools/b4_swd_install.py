@@ -38,10 +38,11 @@ def bindings():
 
 def site_ready(board,site,scope=SCOPE):
     if scope == R129_SCOPE:
-        fixed = {'B_screen': 'unplugged', 'B_CAN': 'unplugged', 'B_supply': 'battery',
-                 'JLink_target': 'B', 'electrodes_on_person': 'none'}
-        return board == 'B' and any(site == dict(fixed, USB_TTL=wiring) for wiring in
-                                    ('disconnected', 'RXD=B.PA9,GND=B.GND,TXD=NC,VCC=NC'))
+        # 负责人 2026-11-29 同意：刷写和回滚期间电极可留在志愿者身上，但夹子全部取下，人与板子无导电连接。
+        fixed = {'B_screen': 'unplugged', 'B_CAN': 'unplugged', 'B_supply': 'battery', 'JLink_target': 'B'}
+        return board == 'B' and any(site == dict(fixed, USB_TTL=wiring, electrodes_on_person=pads)
+                                    for wiring in ('disconnected', 'RXD=B.PA9,GND=B.GND,TXD=NC,VCC=NC')
+                                    for pads in ('none', 'pads_on_skin_all_leads_off'))
     # 安装C可让B保持断电；CAN窗口另行要求B上电，不把电源来源写成历史USB状态。
     common={'P4_RX_PB12_TX_PB13': True, 'B_P6_CAN1': True,
             'ESP_isolated': True, 'A_bus_disconnected': True, 'termination_ohms': 60.8,

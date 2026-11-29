@@ -1,6 +1,6 @@
 # 厂家例程移植版（F103 `_usart` → B 板 STM32F407）
 
-用于 R129 真人测试：在 B 板上运行厂家（凌智）ADS1292 例程的原有算法，拿到它在真人身上的真实结果。测试卡见 `node-b/docs/PI-REVIEW/R129-VENDOR-PORT-HUMAN-CARD-20261129.md`。
+用于 R129 真人测试：在 B 板上运行厂家（凌智）ADS1292 例程的原有算法，与我们的 K5 在两种贴法下做四格对比。测试卡见 `node-b/docs/PI-REVIEW/R129-VENDOR-PORT-HUMAN-CARD-20261129.md`。
 
 ## 原则
 
@@ -68,5 +68,5 @@ python3 -s -E node-b/vendor-port/host/run_host_equiv.py
 |---|---|
 | `tools/vendor_serial_log.py` | 只收不发的串口记录器：`raw.bin` + `index.jsonl`（每块收到时刻）+ `summary.json`；每 5 s 显示样本率、当前心率和序号缺口 |
 | `tools/vendor_stream.py` | 厂家输出解析（记录器、判读、主机测试共用） |
-| `tools/vendor_eval.py` | R129 判读，判据写在文件头。采集后只填现场 JSON |
-| `host/make_dryrun.py` | 用 R125 录制伪造一次现场记录，走通“记录器格式 → 判读”。结果在 `results/dryrun_eval_r125.json`，只说明管线可用，不代表真实结果 |
+| `tools/vendor_eval.py` | R129 判读，判据写在文件头。五段（K5/v1 × 胸前/肢体，加 K5 复测）各算信号指标、HR、RR，再按事先写定的倍数归类对比。采集后只填现场 JSON |
+| `host/make_dryrun.py` | 用 R125 录制伪造一次五段现场记录，走通“记录器格式 → 判读”，并核对 K5 路径的信号指标与 `r109_eval` 逐位相同。结果在 `results/dryrun_eval_r125.json`，只说明管线可用，不代表真实结果 |
