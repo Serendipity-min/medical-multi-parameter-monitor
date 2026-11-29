@@ -1,0 +1,22 @@
+{
+  "enabled": false,
+  "owner_approved": false,
+  "scope": "R129_B_VENDOR_V1_SECTOR01_INSTALL_OR_RESTORE",
+  "board": "B",
+  "phase": "install",
+  "expires_unix": 0,
+  "package": null,
+  "manifest_sha256": null,
+  "candidate_sha256": "9c4050c822ac3a8f2567750078ec08b684d9f2cb692aceb9ea861ec613b18e06",
+  "installed_full_sha256": null,
+  "tools_sha256": null,
+  "DLL_sha256": null,
+  "site": {
+    "B_screen": "unplugged",
+    "B_CAN": "unplugged",
+    "B_supply": "battery",
+    "JLink_target": "B",
+    "electrodes_on_person": "none",
+    "USB_TTL": "RXD=B.PA9,GND=B.GND,TXD=NC,VCC=NC"
+  }
+}

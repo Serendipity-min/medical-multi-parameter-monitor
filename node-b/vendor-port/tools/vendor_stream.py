@@ -16,7 +16,8 @@ def parse(data, offset=0):
     out, junk, pos = [], 0, offset
     for m in GROUP.finditer(data, offset):
         rest = data[m.end():m.end() + 24]
-        if m.end() == len(data) or (m.group(4) is None and rest.startswith(b'R') and len(rest) < 24):
+        # V1 的 R 段定长；序号最后一位到齐即可消费，包括文件的最后一帧。
+        if m.group(4) is None and (m.end() == len(data) or (rest.startswith(b'R') and len(rest) < 24)):
             break   # 组尾或 R: 段可能尚未收全，留到下一块
         junk += m.start() - pos
         s = {'pos': m.start(), 'b': int(m.group(1)), 'a': int(m.group(2)), 'c': float(m.group(3))}

@@ -17,6 +17,9 @@ from live_state_b import LiveLink
 ROOT = Path(__file__).resolve().parents[2]
 SCOPE = 'B4_ONE_SWD_SECTOR_INSTALL_OR_RESTORE_NO_OPTIONS_NO_MASS_ERASE'
 B5_SCOPE = 'B5_C_SECTOR012_MOCK_INSTALL_OR_RESTORE_NO_CONFIG_WRITE'
+R129_SCOPE = 'R129_B_VENDOR_V1_SECTOR01_INSTALL_OR_RESTORE'
+R129_V1 = '9c4050c822ac3a8f2567750078ec08b684d9f2cb692aceb9ea861ec613b18e06'
+R125_K5_FULL = 'effd37922418fc1977565b1582c42c4a8efdb1a91821a339f29816d392ea901a'
 DLL = readonly.DLL
 LIMITS = {'JLINKARM_Halt': 1, 'JLINKARM_BeginDownload': 1, 'JLINKARM_WriteMem': 1,
           'JLINKARM_EndDownload': 1, 'JLINKARM_Reset': 1, 'JLINKARM_Go': 1}
@@ -33,7 +36,12 @@ def bindings():
              'runtime_state_b.py', 'live_state_b.py', 'resp_exploratory.py')}
 
 
-def site_ready(board,site):
+def site_ready(board,site,scope=SCOPE):
+    if scope == R129_SCOPE:
+        fixed = {'B_screen': 'unplugged', 'B_CAN': 'unplugged', 'B_supply': 'battery',
+                 'JLink_target': 'B', 'electrodes_on_person': 'none'}
+        return board == 'B' and any(site == dict(fixed, USB_TTL=wiring) for wiring in
+                                    ('disconnected', 'RXD=B.PA9,GND=B.GND,TXD=NC,VCC=NC'))
     # 安装C可让B保持断电；CAN窗口另行要求B上电，不把电源来源写成历史USB状态。
     common={'P4_RX_PB12_TX_PB13': True, 'B_P6_CAN1': True,
             'ESP_isolated': True, 'A_bus_disconnected': True, 'termination_ohms': 60.8,
@@ -45,20 +53,27 @@ def site_ready(board,site):
 
 def authorize(a):
     require(a.get('enabled') is True and a.get('owner_approved') is True
-            and a.get('scope') in (SCOPE,B5_SCOPE), 'INSTALL_OWNER_AUTH_REQUIRED')
+            and a.get('scope') in (SCOPE,B5_SCOPE,R129_SCOPE), 'INSTALL_OWNER_AUTH_REQUIRED')
     require(a.get('tools_sha256') == bindings() and a.get('DLL_sha256') == raw.DLL_SHA,
             'INSTALL_TOOL_DRIFT')
     require(time.time() < a.get('expires_unix', 0), 'INSTALL_AUTH_EXPIRED')
     require(a.get('phase') in ('install', 'restore'), 'INSTALL_PHASE')
     require(a.get('board') in ('B', 'C'), 'INSTALL_BOARD')
-    require(site_ready(a['board'],a.get('site')),'INSTALL_SITE_NOT_READY')
+    require(site_ready(a['board'],a.get('site'),a['scope']),'INSTALL_SITE_NOT_READY')
     m, payload = package.load_package(Path(a['package']), a['manifest_sha256'], False)
     require(m['board_role'] == a['board'] and m['candidate_sha256'] == a['candidate_sha256'],
             'INSTALL_PACKAGE_BINDING')
     # 新C网络候选跨32KiB，必须使用独立B5授权；旧B4 C卡不能悄然扩大写入范围。
     b5=a['scope']==B5_SCOPE
     if b5:require(a['board']=='C' and a.get('nonhuman_mock') is True,'B5_INSTALL_ROLE_AND_SOURCE')
-    require(m['sectors'] == ([0, 1, 2] if a['board'] == 'B' or b5 else [0, 1]), 'INSTALL_SECTOR_SCOPE')
+    if a['scope'] == R129_SCOPE:
+        require(m['candidate_sha256'] == R129_V1 and
+                m['files']['before-full-private.bin']['sha256'] == R125_K5_FULL,
+                'R129_V1_OR_K5_DRIFT')
+        expected_sectors = [0, 1]
+    else:
+        expected_sectors = [0, 1, 2] if a['board'] == 'B' or b5 else [0, 1]
+    require(m['sectors'] == expected_sectors, 'INSTALL_SECTOR_SCOPE')
     require(m['options_write_allowed'] is False and m['unlock_or_mass_erase_allowed'] is False,
             'INSTALL_PROTECTION_POLICY')
     require(a.get('installed_full_sha256') == m['files']['expected-full-private.bin']['sha256'],
