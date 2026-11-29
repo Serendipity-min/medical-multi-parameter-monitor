@@ -1,0 +1,61 @@
+{
+  "card": "R129",
+  "variant": "v1",
+  "volunteer": "丙（演练：R125 录制）",
+  "date": "2026-11-27",
+  "serial": {
+    "samples": 88030,
+    "junk_bytes": 0,
+    "v1_seq_gaps": 0,
+    "ms_per_sample_fit": 4.0,
+    "span_s": 352.1
+  },
+  "segments": [
+    {
+      "placement": "chest",
+      "T0": "10:27:40",
+      "window": "T0+10 s–T0+180 s",
+      "sample_rate": 250.0,
+      "pr_coverage": 0.982,
+      "offcard": [],
+      "precondition": "OK",
+      "vendor_hr": {
+        "instants": 167,
+        "agree_10pct": 123,
+        "agree_rate": 0.737,
+        "median": 93.8,
+        "p5_p95": [
+          81.5,
+          302.5
+        ],
+        "verdict": "FAIL"
+      },
+      "rr": {
+        "window": "10:27:40+45 s–+180 s",
+        "truth": 12.0,
+        "vendor": "NOT_PROVIDED",
+        "bio_v2_r1": {
+          "valid": 135,
+          "instants": 135,
+          "within_2": 131,
+          "verdict": "PASS"
+        },
+        "baseline_record_only": {
+          "outputs": 135,
+          "within_2": 79,
+          "median": 12.7
+        }
+      },
+      "bio_v2_hr": {
+        "valid": 155,
+        "instants": 170,
+        "valid_rate": 0.912,
+        "agree_10pct": 146,
+        "paired_valid": 152,
+        "agree_rate": 0.961,
+        "verdict": "PASS",
+        "clipped_frames_total": 0
+      }
+    }
+  ]
+}
