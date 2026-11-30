@@ -210,7 +210,8 @@ npm run build       # tsc --noEmit && vite build
 |---|---|---|---|
 | R130 | 播报按参数清窗，TEMP 10 s | `r130-7896c34` / `95-r130.conf` | 已上线，PASS |
 | R131 | 立即播报（后端 + 页面 `web-20261130-01`），新 env 增加 `MONITOR_CONTROL_TOKEN` | `r131-25d1376` / `96-r131.conf` | 已上线，PASS |
-| R132 | 指令审计、成功回执修正、错令牌防刷 | `r132-<SHA>` / `97-r132.conf` | 待部署 |
+| R132 | 指令审计、成功回执修正、错令牌防刷 | `r132-3b72132` / `97-r132.conf` | 已上线，PASS（审计在 journald；`MONITOR_LOG_DIR` 未设） |
+| R134 | 页面统一按北京时间显示（`Asia/Shanghai`） | 页面 `web-20261130-02` | 已上线，PASS |
 
 **更早的一次重部署**（R66 执行，R67 复核，2026-11-13）：
 
