@@ -249,16 +249,17 @@ def test_filtered_data_cannot_drive_nibp_or_rolling_broadcasts(fields):
     assert feed.snapshot()['broadcast_history'] == []
 
 
-def test_expired_scalar_clears_all_continuous_windows_and_invalid_temp_breaks_continuity():
+def test_expired_scalar_clears_only_its_own_window_and_invalid_temp_breaks_continuity():
+    # R130：SpO₂ 停发只清它自己的窗口，不再拖累 TEMP（R54 原规则为清空全部）。
     feed = Feed()
-    for t in range(115):
+    for t in range(61):
         feed.t = t
         if t < 50:
             feed.send('SPO2', 89.0)
         feed.send('TEMP', 30.0)
-        if t < 114:
+        if t < 60:
             assert feed.snapshot()['broadcast'] is None
-    assert feed.snapshot()['broadcast']['ts'] == (EPOCH+114)*1000
+    assert feed.snapshot()['broadcast']['ts'] == (EPOCH+60)*1000
 
     feed = Feed()
     for t in range(121):
@@ -267,6 +268,35 @@ def test_expired_scalar_clears_all_continuous_windows_and_invalid_temp_breaks_co
         if t < 120:
             assert feed.snapshot()['broadcast'] is None
     assert feed.snapshot()['broadcast']['param'] == 'TEMP'
+
+
+def r129_temp_feed(deltas, *, until):
+    """按 R129 实录 D 的 TEMP 节律喂数：时间戳为整秒锚，相邻差 0–5 s，约 2 s 后到达；A 的 PR 每秒一条 INVALID。"""
+    feed, stamp, arrivals = Feed(), 0, {}
+    for d in deltas:
+        stamp += d
+        arrivals.setdefault(stamp + 2, []).append(stamp)
+    for t in range(until):
+        feed.t = t
+        feed.send('PR', 0.0, validity='INVALID')
+        for ts in arrivals.get(t, []):
+            feed.send('TEMP', 24.0, timestamp=(EPOCH + ts) * 1000)
+    return feed
+
+
+def test_temp_survives_r129_timestamp_gaps_and_unrelated_invalid_scalars():
+    deltas = [0] + [1, 2, 0, 1, 3, 1, 4, 1, 1, 5, 2, 1, 0, 3, 1] * 8
+    feed = r129_temp_feed(deltas, until=70)
+    history = feed.snapshot()['broadcast_history']
+    assert [e['param'] for e in history] == ['TEMP'] and history[0]['ts'] == (EPOCH+62)*1000
+
+
+def test_temp_gap_of_ten_seconds_restarts_the_minute():
+    deltas = [0] + [1] * 40 + [10] + [1] * 70
+    feed = r129_temp_feed(deltas, until=100)
+    assert feed.snapshot()['broadcast'] is None
+    feed = r129_temp_feed(deltas, until=113)
+    assert feed.snapshot()['broadcast']['ts'] == (EPOCH+112)*1000
 
 
 @pytest.mark.parametrize('stop', ['will', 'stale', 'broker', 'new-session'])

@@ -13,6 +13,8 @@ DISCLAIMER = '仅供参考，不构成医疗建议，如有不适请咨询医生
 NIBP_MAX_AGE_MS = 90_000
 SCALAR_MAX_AGE_S = 5
 SCALAR_MAX_AGE_MS = SCALAR_MAX_AGE_S * 1000
+# R130：D 的 TEMP 时间戳相邻差可达 5 s（R129 实录 685/900 帧），到达时龄约 2 s，5 s 门槛会反复过期。
+TEMP_MAX_AGE_S = 10
 MEDIAN_WINDOW_S = 60
 SUSTAINED_S = 120
 TEMP_READY_S = 60
@@ -29,6 +31,10 @@ DEVICE_TOPIC = f'mpm/v1/{GATEWAY}/voice/broadcast'
 DEVICE_TTL_MS = 15_000
 DEVICE_TEXT_MAX = 200
 DEVICE_HEADER = Struct('>4sBQIH')
+
+
+def max_age_s(param: str) -> int:
+    return TEMP_MAX_AGE_S if param == 'TEMP' else SCALAR_MAX_AGE_S
 
 
 def device_frame(issued_ms: int, speech: str) -> bytes:
@@ -80,9 +86,11 @@ class BroadcastEngine:
             self.online_since = online.timestamp if online else None
 
     def expire_windows(self, now: float, now_ms: int):
-        if any(now - w.received >= SCALAR_MAX_AGE_S or now_ms - w.timestamp >= SCALAR_MAX_AGE_MS
-               for w in self.windows.values()):
-            self.windows.clear()
+        # 只清过期参数自己的窗口；网关掉线或换会话由 sync_gateway 清空全部。
+        for param, w in list(self.windows.items()):
+            limit = max_age_s(param)
+            if now - w.received >= limit or now_ms - w.timestamp >= limit * 1000:
+                del self.windows[param]
 
     def ingest(self, message: Telemetry):
         param = message.stream
@@ -101,16 +109,13 @@ class BroadcastEngine:
                 self.emit(param, level, f'本次血压约 {sys:g}/{dia:g} mmHg，{label}。建议静坐 5 分钟后复测。',
                           f'血压，收缩压{sys:g}，舒张压{dia:g}，毫米汞柱，{label}，建议静坐5分钟后复测', now, now_ms)
             return
-        if age_ms >= SCALAR_MAX_AGE_MS or message.validity in ('STALE', 'OFFLINE'):
-            self.windows.clear()
-            return
-        if message.validity != 'VALID':
+        if message.validity != 'VALID' or age_ms >= max_age_s(param) * 1000:
             self.windows.pop(param, None)
             return
 
         window = self.windows.get(param)
         if (window is None or window.session != message.session_id
-                or message.timestamp - window.timestamp >= SCALAR_MAX_AGE_MS):
+                or message.timestamp - window.timestamp >= max_age_s(param) * 1000):
             window = Window(message.session_id, now, now, message.timestamp)
             self.windows[param] = window
         elif message.timestamp <= window.timestamp:
