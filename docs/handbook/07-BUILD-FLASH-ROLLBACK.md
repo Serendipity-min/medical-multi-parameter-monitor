@@ -110,7 +110,7 @@ flowchart TB
 | B | `node-b/tools/b4_swd_install.py`（引擎）；恢复包由 `b4_recovery.py` 离线生成 | sector 0–2（48 KB） | R125 写入回执 `413f9f0` |
 | A | `node-b/tools/abc_board_install.py`（包装引擎） | sector 0–2 | 要求先有备份回执；会临时冻结 IWDG 调试寄存器，写完恢复 |
 | D | SWD，同类流程（`phy01_d_install.py` 首写） | sector 0–1 | D 原厂程序**没有备份**，无法恢复 |
-| E | **不走 SWD**：STM32 ROM 串口引导（USB232BOOT） | sector 0–1，29,424 B | 安装脚本不在仓库（可能在 Codex 本地）；E 原厂程序同样没有备份 |
+| E | 首次写入用 STM32 ROM 串口引导（USB232BOOT）；R133（2026-11-30）改用 J-Link SWD，写前整片 `08b6bcfa…`，写后读回一致 | sector 0–1，29,424 B → R133 29,808 B | 安装脚本不在仓库（可能在 Codex 本地）；E 原厂程序同样没有备份 |
 | C（WP-AZ） | `gateway/microphone/unified_install.py`（从代码看是分段布局的安装器；R64 是否就用了它，未核对回执） | **sector0 + sector4**，sector3 和其他扇区、选项字节保持不变 | 要 `--sector4-approved`；不加 `--execute` 时只打印计划；HEX 与两个 BIN 交叉核对；`--cold-boot` 写后保持 Halt，等人工断电重启 |
 | C（旧布局） | `node-b/tools/b5_c_app_update.py` | sector 0–2 | 早于分段布局，**不适用于 WP-AZ** |
 
@@ -209,7 +209,7 @@ flowchart TB
 |---|---|---|
 | **B 镜像仅凭仓库不能复现**：`--diag-reason`、`--diag-cap`、`--algo-*`、`--dsp-library` 只在 Codex 本地脚本（R89 `f0ca6a42…`、R104 私有副本 `4e084d07…`） | 换一台机器、换一个人就编不出 R125 K5 | 本地脚本去掉私有路径后入库（需单独授权） |
 | Windows 绝对路径写死：`D:/keil/...`、`E:/.../arm_cortexM4lf_math.lib`、`C:/mingw64/bin/gcc.exe`（`run_b4.py`）、SDK 路径 | 换机器要改路径 | 改成环境变量或参数 |
-| E 的整片 SHA 缺失 | 无法证明 E 的非应用区未变 | 经单独放行的只读读取（J-Link 或 ROM 串口），双读后存入受限存储 |
+| E 的整片 SHA 缺失（R133 已在 SWD 写入前取得写前整片 `08b6bcfa…`，此项基本关闭） | 无法证明 E 的非应用区未变 | 经单独放行的只读读取（J-Link 或 ROM 串口），双读后存入受限存储 |
 | E 的 ROM 串口安装脚本不在仓库 | E 的重刷路径不可复现 | 入库或写明出处 |
 | 空间余量 | B 应用剩余约 4,952 B；C code 区剩余约 4 KB | 加功能前先看 map |
 | `gateway/` 在工作区显示为已删除 | 网关构建和测试要先恢复该目录 | 经负责人确认后执行 `git checkout HEAD -- gateway` |
