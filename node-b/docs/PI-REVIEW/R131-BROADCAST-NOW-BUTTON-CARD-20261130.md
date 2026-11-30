@@ -1,7 +1,7 @@
 # R131 · 网页“立即播报”按钮
 
 2026-11-30，PI 签发。负责人原话：“网页可以添加一个播报按钮，点击即可实时播报，这样后面排查与展示的时候更方便，不再需要等待某一时间播报。”
-**本卡在 R130 部署并复核之后执行，部署需要负责人单独放行**（原话示例见 §4）。
+**R130 已复核 PASS（`R130-PI-REVIEW-20261130.md`）。负责人 2026-11-30 原话：“最后再当前云端界面添加一个主动语音播报的按钮/模块”，作为本卡的部署放行。** 部署提交固定为 `25d13760144281aa7992642139228e906cf2ef98`。
 
 ## 1. 功能
 
@@ -52,14 +52,18 @@
    - Mosquitto、Nginx、webai 的 PID 不变。
 6. 回退：删除 `96-r131.conf`，`daemon-reload`，重启 webbackend，回到 R130。
 
-**页面（PI 用 `mmpm-control publish-production`，须放行）：**
-- 从同一提交执行 `npm ci && npm run build`，打 zip，版本名 `web-20261130-01`。
-- 回执写 zip 的 SHA-256，并用 curl 核对正式页面加载的 js 文件名。
-- 回退：重新发布 `web-20261112-03`。
+**页面（Codex 用 `mmpm-control publish-production`；PI 的 `mmpm-deploy` 账号只能执行 status）：**
+- 在 `25d1376` 的 `cloud/web` 下执行 `npm ci && npm run build`，把 `dist/` 打成 zip，版本名 `web-20261130-01`。
+- PI 在 VPS 上从干净检出构建了两次，结果相同。`dist/` 中三个文件的 SHA-256 必须一致：
+  - `index.html`　`72b2288c5208917ef60c65bcf4199d56c9d93f5241df102f02855a8098ef3712`
+  - `assets/index-_TBLOcYq.js`　`69d9cbe418e666e42e949011c86d59edab94d2d7cd089d0388c73995638caa06`
+  - `assets/index-DxLjsS5m.css`　`fd89d08715a76227800ecb42feaeeabc2685f7142cfc1d74383dce238e466312`（与现网 CSS 同名，样式没有改）
+- 回执写 zip 的 SHA-256。用 curl 核对正式页面加载的是 `index-_TBLOcYq.js`。
+- 回退：重新发布 `web-20261112-03`（`publish-production --rollback` 或指定旧 zip）。
 
 ## 4. 放行与验证
 
-- 放行原话示例：“放行 R131：部署立即播报（后端与页面）”。
+- 放行：见卡首负责人原话。
 - **现场验证**（C 在线；负责人持有控制令牌）：
   1. 点“立即播报”，按钮显示“已播报”。喇叭应在几秒内读出当前读数，记下听到的时刻。
   2. 10 s 内再点一次，按钮显示“10 秒内只能播一次”。
