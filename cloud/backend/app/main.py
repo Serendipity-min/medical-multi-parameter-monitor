@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import secrets
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -40,6 +41,7 @@ def create_app() -> FastAPI:
         if control_token and len(control_token) < 32:
             raise RuntimeError('Configure a control token of at least 32 characters')
         app.state.tokens = {'view': view_token, 'control': control_token}
+        app.state.bad_token_log = {'last': float('-inf'), 'pending': 0}
         app.state.public_view = os.environ.get('MONITOR_PUBLIC_VIEW') == '1'
         app.state.origins = set(
             os.environ.get('MONITOR_ALLOWED_ORIGINS', 'http://127.0.0.1:5173').split(',')
@@ -146,8 +148,16 @@ def create_app() -> FastAPI:
         else:
             result = app.state.hub.announce(gateway)
         # R132 审计：只记结果；成功时附 issued_ms，可与 voice/broadcast 帧对账。令牌、地址、文本都不记。
+        if result == 'bad_token':
+            # 公开查看时任何人都能发错令牌：全局 10 s 最多记一条，rejected 为累计次数，防止刷掉 MQTT 事件。
+            throttle = app.state.bad_token_log
+            throttle['pending'] += 1
+            if time.monotonic() - throttle['last'] >= 10:
+                app.state.events.emit('broadcast_now_bad_token', 'warning', rejected=throttle['pending'])
+                throttle.update(last=time.monotonic(), pending=0)
+            return result
         fields = {'issued_ms': app.state.hub.broadcast.history[0]['ts']} if result == 'ok' else {}
-        app.state.events.emit('broadcast_now_' + result, 'warning' if result == 'bad_token' else 'notice', **fields)
+        app.state.events.emit('broadcast_now_' + result, 'notice', **fields)
         return result
 
     # 每个浏览器只占一个最新快照槽；发送超时和接收断开都必须释放订阅与协程。
@@ -172,8 +182,13 @@ def create_app() -> FastAPI:
                 await asyncio.wait_for(ws.send_json(snapshot), timeout=5)
 
         async def receiver():
+            bad_tokens = 0
             while True:
                 result = command(await receive_text_frame(ws), ws.state.gateway_id)
+                if result == 'bad_token':
+                    bad_tokens += 1
+                    if bad_tokens > 3:
+                        raise ValueError('too many bad control tokens')   # 结束本连接，finally 回收
                 if result is not None:
                     # 结果只回给发指令的连接，附在一份最新快照上。单槽队列已满时用它替换排队的旧快照；
                     # 波形批次模式不丢批次，队列满时放弃回执（播报历史照常可见）。

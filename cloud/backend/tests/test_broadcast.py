@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fastapi import WebSocketDisconnect
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -498,6 +499,33 @@ def test_broadcast_now_command_over_monitor_socket(monkeypatch, tmp_path, contro
     assert [(r['event'], r['severity']) for r in audit] == [
         ('broadcast_now_bad_token', 'warning'), ('broadcast_now_offline', 'notice'), ('broadcast_now_ok', 'notice')]
     assert audit[-1]['issued_ms'] == issued and control not in json.dumps(audit)
+    assert audit[0]['rejected'] == 1
+
+
+def test_bad_tokens_are_throttled_in_the_audit_and_close_the_connection(monkeypatch, tmp_path):
+    monkeypatch.setenv('MONITOR_TESTING', '1')
+    monkeypatch.setenv('MONITOR_LOG_DIR', str(tmp_path))
+    monkeypatch.delenv('MONITOR_MQTT_CONFIG', raising=False)
+    monkeypatch.setenv('MONITOR_VIEW_TOKEN', 'synthetic-broadcast-view-token-00000')
+    monkeypatch.setenv('MONITOR_PUBLIC_VIEW', '1')
+    monkeypatch.setenv('MONITOR_ALLOWED_ORIGINS', 'http://testserver')
+    monkeypatch.setenv('MONITOR_BROADCAST', '1')
+    monkeypatch.setenv('MONITOR_CONTROL_TOKEN', 'synthetic-broadcast-control-token-0000')
+    wrong = json.dumps({'action': 'broadcast_now', 'token': 'x' * 40})
+    with TestClient(create_app()) as client:
+        # 每条连接前 3 次有回执，第 4 次断开；两条连接共 6 次错令牌，10 s 内审计只有 1 行
+        for _ in range(2):
+            assert command_results(client, [[wrong]] * 3)[1] == ['bad_token'] * 3
+        with client.websocket_connect('/ws/v1/monitor', headers={'origin': 'http://testserver'}) as ws:
+            ws.send_json({'gateway_id': GATEWAY})
+            ws.receive_json()
+            for _ in range(4):
+                ws.send_text(wrong)
+            with pytest.raises(WebSocketDisconnect):
+                while True:
+                    ws.receive_json()
+    audit = [json.loads(line) for line in (tmp_path / 'backend.jsonl').read_text(encoding='utf-8').splitlines()]
+    assert [(r['event'], r['rejected']) for r in audit] == [('broadcast_now_bad_token', 1)]
 
 
 def test_short_control_token_refuses_to_start(monkeypatch):
