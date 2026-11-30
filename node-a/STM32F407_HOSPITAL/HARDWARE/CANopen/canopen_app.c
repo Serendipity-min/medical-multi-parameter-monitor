@@ -9,11 +9,13 @@
 #include "stm32f4xx.h"
 #include "stm32f4xx_can.h"
 #include "node_policy.h"
+#include "beijing_time.h"
 #include <string.h>
 
 extern void CO_CANinterrupt(CO_CANmodule_t *module);
 static CO_t *g_CO;
 static NodeClock clock_anchor;
+static BjSync bj_sync; /* 软 RTC 北京时间校时节拍 */
 static NodeResampler wave;
 static uint32_t boot_generation,last_tick,last_wave_tick,last_flags;
 static uint8_t running,first_tick,have_wave,wave_request;
@@ -73,6 +75,8 @@ void canopen_app_produce(void) {
     /* ISR 写 UNO 快照/TIME；短临界段取得一致副本，并恢复原始 IRQ 状态。 */
     node_can_lock();measurement=g_meas;time=clock_anchor;now=uwTick;node_can_unlock();
     node_clock_read(&time,now,&epoch,&anchor);
+    /* 网络时间有效才重置软 RTC（首次有效立即、之后每10分钟）；无效时沿用屏上原时间或用户设置。 */
+    {BjTime bj;if(bj_sync_poll(&bj_sync,now,epoch,anchor,&bj))bp_clock_set_net(bj.year,bj.mon,bj.day,bj.hour,bj.min,bj.sec);}
     OD_RAM.x2100_epoch_tick.epoch=epoch;OD_RAM.x2100_epoch_tick.tick=anchor;
     uint8_t fresh=(!g_paused && measurement.probe_state && measurement.result_valid
                     && node_age_within(now,measurement.result_time_ms,4000u));

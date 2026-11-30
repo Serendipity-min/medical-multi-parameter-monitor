@@ -4,12 +4,15 @@
 #include "b_temperature.h"
 #include "timer.h"
 #include "node_policy.h"
+#include "beijing_time.h"
 #include "stm32f4xx.h"
 #include <string.h>
 
 extern void CO_CANinterrupt(CO_CANmodule_t *module);
 static CO_t *co;
 static NodeClock clock_anchor;
+static BjSync bj_sync;
+extern void SendChar(unsigned char byte); /* main.c：USART3 PB10，仅发送 */
 static uint32_t generation,last_tick,last_flags;
 static uint8_t running,first;
 BCanDiag g_b_can;
@@ -53,6 +56,8 @@ void CanOpen_Task(uint32_t now){
     NodeClock time;uint32_t epoch,anchor;
     node_can_lock();time=clock_anchor;now=TimeBase_GetMs();node_can_unlock();
     node_clock_read(&time,now,&epoch,&anchor);
+    /* 网络时间有效才给温度屏 RTC 校北京时间（首次有效立即、之后每10分钟）；屏只收不发，无读回。 */
+    BjTime bj;if(bj_sync_poll(&bj_sync,now,epoch,anchor,&bj))bj_dacai_send(&bj,SendChar);
     uint16_t centi=0;uint8_t valid=epoch && BTemp_Get(now,&centi);
     OD_RAM.x2100_epoch_tick.epoch=epoch;OD_RAM.x2100_epoch_tick.tick=anchor;
     OD_RAM.x2120_vitals.HR=OD_RAM.x2120_vitals.RR=0;

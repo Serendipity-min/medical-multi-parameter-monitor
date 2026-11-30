@@ -4,11 +4,13 @@
 #include "app_bp.h"
 #include "sys.h"
 #include "node_policy.h"
+#include "beijing_time.h"
 #include <string.h>
 
 extern void CO_CANinterrupt(CO_CANmodule_t *module);
 static CO_t *co;
 static NodeClock clock_anchor;
+static BjSync bj_sync; /* 软 RTC 北京时间校时节拍 */
 static uint32_t generation,last_tick,bp_generation,last_flags;
 static uint8_t running,first,bp_blocked;
 
@@ -49,6 +51,8 @@ void canopen_app_produce(void) {
     NodeClock time;uint32_t epoch,anchor,now=uwTick;
     bp_last_t bp=bp_last_get();bp_state_t state=bp_state_get();
     node_can_lock();time=clock_anchor;node_can_unlock();node_clock_read(&time,now,&epoch,&anchor);
+    /* 网络时间有效才重置软 RTC（首次有效立即、之后每10分钟）；无效时沿用屏上原时间或用户设置。 */
+    {BjTime bj;if(bj_sync_poll(&bj_sync,now,epoch,anchor,&bj))bp_clock_set_net(bj.year,bj.mon,bj.day,bj.hour,bj.min,bj.sec);}
     if(bp.valid && bp.result_generation && bp.result_generation!=bp_generation){bp_generation=bp.result_generation;bp_blocked=0;}
     if(state!=ST_IDLE || (bp.valid && (uint32_t)(now-bp.valid_tick)>90000u))bp_blocked=1;
     uint8_t valid=epoch && bp.valid && bp.result_generation && !bp_blocked && state==ST_IDLE &&

@@ -4,6 +4,7 @@
 #include "b_canopen_app.h"
 #include "bio_v2.h"
 #include "node_policy.h"
+#include "beijing_time.h"
 #include "ecg_units.h"
 #ifdef B_TEMP_ENABLED
 #include "b_temperature.h"
@@ -13,6 +14,7 @@
 #ifndef B4_HOST
 #include "stm32f4xx.h"
 #include "timer.h"
+#include "hmi_driver.h"
 #define B_CAN_PTR CAN1
 #else
 extern uint32_t TimeBase_GetMs(void);
@@ -24,6 +26,9 @@ static Sample queue[128];
 static unsigned head, tail, count;
 static CO_t *co;
 static NodeClock clock_anchor;
+#ifndef B4_HOST
+static BjSync bj_sync;                /* 屏幕北京时间校时节拍（仅真机，Host 无屏） */
+#endif
 static uint32_t generation, last_task, last_flags, last_sequence;
 static uint8_t running, first, have_sequence;
 static uint16_t hr_last, rr_last;     /* 最近一次有效值×100 */
@@ -90,6 +95,12 @@ static uint8_t produce(uint32_t now) {
 #endif
     node_can_unlock();
     node_clock_read(&clock, now, &epoch, &anchor);
+#ifndef B4_HOST
+    /* 网络时间有效才校屏 RTC（首次有效立即、之后每10分钟）；无效时屏保持原时间。
+     * 写入后立刻读回一次，让报警记录时间戳不必等下一个30 s 周期。 */
+    BjTime bj;
+    if (bj_sync_poll(&bj_sync, now, epoch, anchor, &bj)) { bj_dacai_send(&bj, SendChar); ReadRTC(); }
+#endif
     OD_RAM.x2100_epoch_tick.epoch = epoch; OD_RAM.x2100_epoch_tick.tick = anchor;
     uint16_t hr = 0, rr = 0;
     uint8_t hr_ok = BioV2_GetHeart(&hr, now), rr_ok = BioV2_GetResp(&rr, now);

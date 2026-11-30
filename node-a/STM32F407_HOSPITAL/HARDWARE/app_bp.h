@@ -75,4 +75,8 @@ typedef struct {
 bp_last_t bp_last_get(void);
 bp_state_t bp_state_get(void);
 
+/* 网络授时：用 CANopen TIME 换算出的北京时间重置软 RTC（A 同时对齐血氧侧）。
+ * 由 CANopen 任务在主循环调用；之后两屏经各自的每秒校屏自然跟随。 */
+void bp_clock_set_net(uint16_t y, uint8_t mon, uint8_t day, uint8_t hh, uint8_t mi, uint8_t ss);
+
 #endif /* APP_BP_H */

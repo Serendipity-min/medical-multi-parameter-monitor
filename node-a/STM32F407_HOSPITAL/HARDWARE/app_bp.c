@@ -720,6 +720,20 @@ static void bright_step(int8_t dir)
     dbg_str("%\r\n");
 }
 
+/* 网络授时入口：与 time_edit_commit 同一套写法，区别是保留秒。
+ * 用户在屏上改的时间只保持到下一次网络校时（<=10 分钟）；无网络时间时本函数不会被调用，沿用用户设置。 */
+void bp_clock_set_net(uint16_t y, uint8_t mon, uint8_t day, uint8_t hh, uint8_t mi, uint8_t ss)
+{
+    s_year = y; s_month = mon; s_day = day;
+    s_sec_of_day = (uint32_t)hh * 3600u + (uint32_t)mi * 60u + ss;
+    s_rtc_base_sec  = s_sec_of_day;
+    s_rtc_base_tick = g_tick;
+#ifndef MP_FIVE_NODE_E
+    spo2_rtc_set(y, mon, day, hh, mi, ss);   /* 血氧侧软 RTC 与屏一起对齐 */
+#endif
+    clock_sync_rtc();
+}
+
 /*
  * 提交时间编辑：把编辑缓冲写回软 RTC（年/月/日 + 当日秒数），重置基准，
  * 再广播时钟到各页并刷新 settings 页的 DEVICE_TIME。
