@@ -1,11 +1,12 @@
 // 参数数值面板：数值、无效原因和报警闪烁状态。有效性用文字说明，颜色只表示通道与报警。
 
+import { bjTime } from '../model/beijingTime';
 import type { Alarm } from '../model/alarms';
 import type { HistoryEntry } from '../state/sessionHistory';
 import type { MonitorViewModel, ScalarChannel, ScalarReading, WaveChannel } from '../types';
 
 const NOTE: Record<string, string> = { INVALID: '信号无效', STALE: '无数据', OFFLINE: '离线' };
-const time = (timestamp: number) => new Date(timestamp).toLocaleTimeString('zh-CN', { hour12: false });
+const time = bjTime;
 
 export class NumericsView {
   private setText(id: string, text: string): void {

@@ -1,9 +1,10 @@
 // 监护总览的 AI 播报条与“朗读播报”软键。播报文本只写入 textContent。
 
+import { bjTime } from '../model/beijingTime';
 import { ANNOUNCE_LABEL, BroadcastSpeaker, announceResult, broadcastKey, readBroadcast, type SpeechStatus } from '../model/broadcast';
 import type { Broadcast, Snapshot } from '../types';
 
-const time = (ts: number) => new Date(ts).toLocaleTimeString('zh-CN', { hour12: false });
+const time = bjTime;
 
 const CONTROL_KEY = 'mmpm-control-token';
 const ANNOUNCE_IDLE = '立即播报';

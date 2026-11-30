@@ -1,6 +1,7 @@
 // 纯函数转换层：将后端快照数据转化为 UI 展现所需的 ViewModel。
 // 无测量值或非 VALID 时显示 '--'；波形与算法标量分别判定，不推断探头状态。
 
+import { bjDateTime, bjTime } from './beijingTime';
 import type { MonitorViewModel, ScalarChannel, ScalarReading, Signal, Snapshot } from '../types';
 import { defaultGateway } from '../gatewayProfile';
 
@@ -40,7 +41,7 @@ export function toMonitorViewModel(data: Snapshot): MonitorViewModel {
         validity: signal?.validity ?? 'OFFLINE',
         source,
         nodeId: nodeId || (data.node_profile === 'five' ? 'Node-E' : 'Node-A'),
-        updatedTime: valid && signal ? new Date(signal.timestamp).toLocaleTimeString('zh-CN', { hour12: false }) : '—',
+        updatedTime: valid && signal ? bjTime(signal.timestamp) : '—',
       };
     }
 
@@ -57,7 +58,7 @@ export function toMonitorViewModel(data: Snapshot): MonitorViewModel {
       validity: signal?.validity ?? 'OFFLINE',
       source,
       nodeId: nodeId || (channel === 'SpO2' || channel === 'PR' ? 'Node-A' : channel === 'TEMP' && data.node_profile === 'five' ? 'Node-D' : 'Node-B'),
-      updatedTime: signal ? new Date(signal.timestamp).toLocaleTimeString('zh-CN', { hour12: false }) : '--',
+      updatedTime: signal ? bjTime(signal.timestamp) : '--',
     };
   };
 
@@ -79,11 +80,11 @@ export function toMonitorViewModel(data: Snapshot): MonitorViewModel {
     : '来源和有效性见各参数标签';
 
   const lastUpdatedText = latestTimestamp
-    ? `最后采集时间：${new Date(latestTimestamp).toLocaleString('zh-CN', { hour12: false })}`
+    ? `最后采集时间：${bjDateTime(latestTimestamp)}`
     : '最后采集时间：—';
 
   const replayStatus = data.replay
-    ? `${data.replay.stream} #${data.replay.seq} · ${new Date(data.replay.timestamp).toLocaleTimeString('zh-CN', { hour12: false })}${data.replay.synthetic ? ' · 模拟补传' : ''}`
+    ? `${data.replay.stream} #${data.replay.seq} · ${bjTime(data.replay.timestamp)}${data.replay.synthetic ? ' · 模拟补传' : ''}`
     : '尚未收到补传';
 
   const eventStatus = data.event ? `事件：${data.event.value}` : '无事件';

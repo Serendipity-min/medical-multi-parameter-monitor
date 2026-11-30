@@ -1,4 +1,5 @@
 // 趋势页读取同一个 Store；表格仅创建文本节点，来源字符串不能解释为 HTML。
+import { bjTime } from '../model/beijingTime';
 import type { MonitorStore } from '../state/monitorStore';
 import { historyCSV, type HistoryEntry } from '../state/sessionHistory';
 import type { Route } from '../router/hashRouter';
@@ -9,7 +10,7 @@ const text = (id: string, value: string) => {
   const element = document.getElementById(id);
   if (element) element.textContent = value;
 };
-const time = (timestamp: number) => new Date(timestamp).toLocaleTimeString('zh-CN', { hour12: false });
+const time = bjTime;
 const valueText = (entry: HistoryEntry) => entry.value === null ? '--' : Array.isArray(entry.value) ? entry.value.map(Math.round).join(' / ') : entry.channel === 'TEMP' ? entry.value.toFixed(1) : String(Math.round(entry.value));
 const STATE: Record<string, string> = { VALID: '有效', INVALID: '无效', STALE: '过期', OFFLINE: '离线' };
 const SOURCE: Record<string, string> = { LIVE: '', MOCK: ' · 演示', REPLAY: ' · 补传' };

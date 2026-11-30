@@ -1,5 +1,6 @@
 // 顶栏：连接状态、演示数据标识、时钟、报警区与报警灯；底栏按键中的全屏与波形时长。
 
+import { bjDay, bjTime } from '../model/beijingTime';
 import { highestPriority, type Alarm } from '../model/alarms';
 import type { MonitorViewModel } from '../types';
 
@@ -44,8 +45,8 @@ export class StatusBar {
 
   public updateTime(): void {
     const now = new Date();
-    document.getElementById('clock')!.textContent = now.toLocaleTimeString('zh-CN', { hour12: false });
-    document.getElementById('today')!.textContent = now.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit', weekday: 'short' });
+    document.getElementById('clock')!.textContent = bjTime(now);
+    document.getElementById('today')!.textContent = bjDay(now);
   }
 
   public update(vm: MonitorViewModel, isConnected: boolean, connectionText: string, alarms: readonly Alarm[], frozen: boolean, demo: boolean): void {
