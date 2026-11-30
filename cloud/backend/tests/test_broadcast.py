@@ -2,6 +2,7 @@
 
 import sys
 import json
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -460,8 +461,9 @@ def command_results(client, batches):
 
 
 @pytest.mark.parametrize('control', [None, 'synthetic-broadcast-control-token-0000'])
-def test_broadcast_now_command_over_monitor_socket(monkeypatch, control):
+def test_broadcast_now_command_over_monitor_socket(monkeypatch, tmp_path, control):
     monkeypatch.setenv('MONITOR_TESTING', '1')
+    monkeypatch.setenv('MONITOR_LOG_DIR', str(tmp_path))
     monkeypatch.delenv('MONITOR_MQTT_CONFIG', raising=False)
     monkeypatch.setenv('MONITOR_VIEW_TOKEN', 'synthetic-broadcast-view-token-00000')
     monkeypatch.setenv('MONITOR_PUBLIC_VIEW', '1')
@@ -483,6 +485,19 @@ def test_broadcast_now_command_over_monitor_socket(monkeypatch, control):
         assert first['broadcast_control'] is True
         # 测试环境没有网关心跳，正确令牌得到 offline；“not json” 被忽略，不回执
         assert results == ['bad_token', 'offline']
+        # 网关上线后成功播报，审计带 issued_ms
+        now = int(time.time() * 1000)
+        client.app.state.hub.broker_connected = True
+        for node, stream in [('GATEWAY', 'GATEWAY_STATUS')] + [(n, 'NODE_STATUS') for n in CHANNELS]:
+            client.app.state.hub.ingest(Telemetry(
+                gateway_id=GATEWAY, node_id=node, stream=stream, value='ONLINE', unit=UNITS[stream], timestamp=now,
+                seq=1, session_id='capture-1', source='MOCK', validity='VALID', synthetic=True))
+        assert command_results(client, [[right]])[1] == ['ok']
+        issued = client.app.state.hub.broadcast.history[0]['ts']
+    audit = [json.loads(line) for line in (tmp_path / 'backend.jsonl').read_text(encoding='utf-8').splitlines()]
+    assert [(r['event'], r['severity']) for r in audit] == [
+        ('broadcast_now_bad_token', 'warning'), ('broadcast_now_offline', 'notice'), ('broadcast_now_ok', 'notice')]
+    assert audit[-1]['issued_ms'] == issued and control not in json.dumps(audit)
 
 
 def test_short_control_token_refuses_to_start(monkeypatch):

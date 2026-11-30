@@ -12,6 +12,7 @@ from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from .mqtt_adapter import MqttAdapter
+from .diagnostics import EventLog
 from .hub import Hub
 
 logger = logging.getLogger('medical-monitor')
@@ -58,6 +59,8 @@ def create_app() -> FastAPI:
         adapter = MqttAdapter(app.state.hub, config,
                               broadcast_device=os.environ.get('MONITOR_BROADCAST_DEVICE') == '1') if config else None
         app.state.adapter = adapter
+        # 指令审计与 MQTT 事件共用同一个轮转日志；测试环境没有适配器时只写 stdout。
+        app.state.events = adapter.log if adapter else EventLog('backend', os.environ.get('MONITOR_LOG_DIR'))
         mqtt_task = asyncio.create_task(adapter.run()) if adapter else None
 
         async def tick():
@@ -72,6 +75,8 @@ def create_app() -> FastAPI:
             if mqtt_task:
                 mqtt_task.cancel()
                 await asyncio.gather(mqtt_task, return_exceptions=True)
+            else:
+                app.state.events.close()
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
@@ -137,10 +142,12 @@ def create_app() -> FastAPI:
         token = data.get('token', '')
         if (not isinstance(token, str) or not token.isascii()
                 or not secrets.compare_digest(token, app.state.tokens['control'])):
-            logger.info('control rejected gateway=%s', gateway)
-            return 'bad_token'
-        result = app.state.hub.announce(gateway)
-        logger.info('broadcast_now gateway=%s result=%s', gateway, result)
+            result = 'bad_token'
+        else:
+            result = app.state.hub.announce(gateway)
+        # R132 审计：只记结果；成功时附 issued_ms，可与 voice/broadcast 帧对账。令牌、地址、文本都不记。
+        fields = {'issued_ms': app.state.hub.broadcast.history[0]['ts']} if result == 'ok' else {}
+        app.state.events.emit('broadcast_now_' + result, 'warning' if result == 'bad_token' else 'notice', **fields)
         return result
 
     # 每个浏览器只占一个最新快照槽；发送超时和接收断开都必须释放订阅与协程。
@@ -168,7 +175,10 @@ def create_app() -> FastAPI:
             while True:
                 result = command(await receive_text_frame(ws), ws.state.gateway_id)
                 if result is not None:
-                    # 结果只回给发指令的连接，附在一份最新快照上；队列满时丢弃回执，播报历史照常可见。
+                    # 结果只回给发指令的连接，附在一份最新快照上。单槽队列已满时用它替换排队的旧快照；
+                    # 波形批次模式不丢批次，队列满时放弃回执（播报历史照常可见）。
+                    if queue.full() and not hub.wave_batches:
+                        queue.get_nowait()
                     with contextlib.suppress(asyncio.QueueFull):
                         queue.put_nowait(dict(hub.snapshot(ws.state.gateway_id),
                                               command_result={'action': 'broadcast_now', 'result': result}))

@@ -188,10 +188,8 @@ class Hub:
         if self.broadcast is None or not self.broadcast_control or gateway != BROADCAST_GATEWAY:
             return 'disabled'
         self._sync_broadcast_gateway()
-        result = self.broadcast.announce(self.snapshot(gateway)['streams'])
-        if result == 'ok':
-            self.publish(gateway)
-        return result
+        # 不在这里推送快照：会占满发指令连接的单槽队列，挤掉随后的回执；常规 0.1 s 推送会带上新播报。
+        return self.broadcast.announce(self.snapshot(gateway)['streams'])
 
     def publish(self, only_gateway=None):
         snapshots = {}
