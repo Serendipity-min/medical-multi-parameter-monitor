@@ -132,6 +132,13 @@ export class MonitorSocket {
     }
   }
 
+  /** 在已鉴权的连接上发一条控制指令；连接未打开时返回 false。 */
+  public send(message: object): boolean {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return false;
+    this.socket.send(JSON.stringify(message));
+    return true;
+  }
+
   public getToken(): string {
     return this.token;
   }

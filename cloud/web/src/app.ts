@@ -43,7 +43,7 @@ export function createApp(): { store: MonitorStore; socket: MonitorSocket; demo:
   const renderer = new WaveformRenderer(store);
   const numerics = new NumericsView();
   const sessionView = new SessionView(store);
-  const broadcastBar = new BroadcastBar();
+  const broadcastBar = new BroadcastBar((message) => socket.send(message));
   const alarmMonitor = new AlarmMonitor();
   const demo = new DemoFeed(store);
   const gateway = initialGateway();

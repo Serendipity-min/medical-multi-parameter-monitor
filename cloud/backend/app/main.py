@@ -35,7 +35,10 @@ def create_app() -> FastAPI:
         view_token = os.environ.get('MONITOR_VIEW_TOKEN', '')
         if len(view_token) < 32:
             raise RuntimeError('Configure a view token of at least 32 characters')
-        app.state.tokens = {'view': view_token}
+        control_token = os.environ.get('MONITOR_CONTROL_TOKEN', '')
+        if control_token and len(control_token) < 32:
+            raise RuntimeError('Configure a control token of at least 32 characters')
+        app.state.tokens = {'view': view_token, 'control': control_token}
         app.state.public_view = os.environ.get('MONITOR_PUBLIC_VIEW') == '1'
         app.state.origins = set(
             os.environ.get('MONITOR_ALLOWED_ORIGINS', 'http://127.0.0.1:5173').split(',')
@@ -47,6 +50,7 @@ def create_app() -> FastAPI:
             broadcast=os.environ.get('MONITOR_BROADCAST') == '1',
             broadcast_hr=os.environ.get('MONITOR_BROADCAST_HR') == '1',
         )
+        app.state.hub.broadcast_control = bool(control_token) and app.state.hub.broadcast is not None
         config = os.environ.get('MONITOR_MQTT_CONFIG')
         # 单元测试可显式关闭网络；正式启动缺少配置立即失败，避免假健康。
         if not config and os.environ.get('MONITOR_TESTING') != '1':
@@ -120,6 +124,25 @@ def create_app() -> FastAPI:
             return False
         return True
 
+    def command(raw: str, gateway: str) -> str | None:
+        """R131：查看连接上的控制指令，目前只有“立即播报”。未配置控制令牌时忽略一切指令，与旧行为相同。"""
+        if not app.state.tokens['control'] or len(raw) > 4096:
+            return None
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            return None
+        if not isinstance(data, dict) or data.get('action') != 'broadcast_now':
+            return None
+        token = data.get('token', '')
+        if (not isinstance(token, str) or not token.isascii()
+                or not secrets.compare_digest(token, app.state.tokens['control'])):
+            logger.info('control rejected gateway=%s', gateway)
+            return 'bad_token'
+        result = app.state.hub.announce(gateway)
+        logger.info('broadcast_now gateway=%s result=%s', gateway, result)
+        return result
+
     # 每个浏览器只占一个最新快照槽；发送超时和接收断开都必须释放订阅与协程。
     @app.websocket('/ws/v1/monitor')
     async def monitor(ws: WebSocket):
@@ -143,7 +166,12 @@ def create_app() -> FastAPI:
 
         async def receiver():
             while True:
-                await receive_text_frame(ws)
+                result = command(await receive_text_frame(ws), ws.state.gateway_id)
+                if result is not None:
+                    # 结果只回给发指令的连接，附在一份最新快照上；队列满时丢弃回执，播报历史照常可见。
+                    with contextlib.suppress(asyncio.QueueFull):
+                        queue.put_nowait(dict(hub.snapshot(ws.state.gateway_id),
+                                              command_result={'action': 'broadcast_now', 'result': result}))
 
         tasks = {asyncio.create_task(sender()), asyncio.create_task(receiver())}
         try:

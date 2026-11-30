@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from app.broadcast import DEVICE_TOPIC, DISCLAIMER, GATEWAY, blood_pressure, device_frame
+from app.broadcast import DEVICE_TEXT_MAX, DEVICE_TOPIC, DISCLAIMER, GATEWAY, blood_pressure, device_frame, readout
 from app.hub import Hub
 from app.main import create_app
 from app.mqtt_adapter import MqttAdapter
@@ -399,3 +399,97 @@ def test_feature_flags_and_optional_wss_fields(monkeypatch, monitor_snapshot, br
         else:
             assert snap['broadcast'] is None and snap['broadcast_history'] == []
             assert ('HR' in app.state.hub.broadcast.params) == (hr == '1')
+
+
+def stream(name, value, validity='VALID', source='LIVE', synthetic=False):
+    return {'stream': name, 'value': value, 'validity': validity, 'source': source, 'synthetic': synthetic}
+
+
+def test_readout_reads_only_valid_live_values_and_fits_device_limit():
+    streams = [stream('HR', 71.0), stream('PR', 72.0), stream('SPO2', 98.0), stream('TEMP', 30.24),
+               stream('NIBP', [129.0, 76.0]), stream('RR', 16.0), stream('SPO2', 50.0, validity='STALE'),
+               stream('PR', 60.0, source='MOCK', synthetic=True)]
+    text, speech = readout(streams, hr=False)
+    assert text == '当前读数：脉率 72 次/分，血氧 98%，体表温度约 30.2 °C，血压 129/76 mmHg。'
+    assert speech == '当前读数，脉率72，血氧百分之98，体表温度约30.2摄氏度，血压收缩压129舒张压76'
+    assert readout(streams, hr=True)[1].startswith('当前读数，心率71，脉率72')
+    assert readout([stream('TEMP', None, validity='INVALID')], hr=False) == ('当前没有有效读数。', '当前没有有效读数')
+    huge = [stream('PR', 1e40), stream('SPO2', 1e40), stream('TEMP', 1e40), stream('NIBP', [1e40, 1e40])]
+    assert len(readout(huge, hr=False)[1].encode('utf-8')) <= DEVICE_TEXT_MAX
+
+
+def test_announce_now_is_rate_limited_and_leaves_rule_suppression_alone():
+    feed = Feed()
+    feed.hub.broadcast_control = True
+    spoken = []
+    feed.hub.broadcast.on_emit = lambda ms, speech: spoken.append(speech)
+    assert feed.hub.announce(GATEWAY) == 'offline'
+    for t in range(61):
+        feed.t = t
+        feed.send('TEMP', 30.0)
+    assert feed.hub.announce(GATEWAY) == 'ok'
+    feed.t = 65
+    assert feed.hub.announce(GATEWAY) == 'rate_limited'
+    feed.t = 71
+    feed.send('TEMP', 30.0)
+    assert feed.hub.announce(GATEWAY) == 'ok'
+    assert [e['param'] for e in feed.snapshot()['broadcast_history']] == ['NOW', 'NOW', 'TEMP']
+    assert spoken == ['体表温度约30.0摄氏度'] + ['当前读数，体表温度约30.0摄氏度'] * 2
+    feed.hub.broadcast_control = False
+    assert feed.hub.announce(GATEWAY) == 'disabled'
+    assert Feed(gateway='GW-DEV-001').hub.announce('GW-DEV-001') == 'disabled'
+
+
+def command_results(client, batches):
+    """每批指令连发，然后等一条回执。"""
+    with client.websocket_connect('/ws/v1/monitor', headers={'origin': 'http://testserver'}) as ws:
+        ws.send_json({'gateway_id': GATEWAY})
+        first, results = ws.receive_json(), []
+        for batch in batches:
+            for frame in batch:
+                ws.send_text(frame)
+            for _ in range(50):
+                data = ws.receive_json()
+                if 'command_result' in data:
+                    results.append(data['command_result']['result'])
+                    break
+        ws.close()
+        while ws.receive()['type'] == 'websocket.send':
+            pass
+    return first, results
+
+
+@pytest.mark.parametrize('control', [None, 'synthetic-broadcast-control-token-0000'])
+def test_broadcast_now_command_over_monitor_socket(monkeypatch, control):
+    monkeypatch.setenv('MONITOR_TESTING', '1')
+    monkeypatch.delenv('MONITOR_MQTT_CONFIG', raising=False)
+    monkeypatch.setenv('MONITOR_VIEW_TOKEN', 'synthetic-broadcast-view-token-00000')
+    monkeypatch.setenv('MONITOR_PUBLIC_VIEW', '1')
+    monkeypatch.setenv('MONITOR_ALLOWED_ORIGINS', 'http://testserver')
+    monkeypatch.setenv('MONITOR_BROADCAST', '1')
+    if control is None:
+        monkeypatch.delenv('MONITOR_CONTROL_TOKEN', raising=False)
+    else:
+        monkeypatch.setenv('MONITOR_CONTROL_TOKEN', control)
+    with TestClient(create_app()) as client:
+        if control is None:
+            # 未配置控制令牌：不出现按钮字段，指令被忽略，连接保持
+            first, _ = command_results(client, [])
+            assert 'broadcast_control' not in first
+            return
+        wrong = json.dumps({'action': 'broadcast_now', 'token': 'x' * 40})
+        right = json.dumps({'action': 'broadcast_now', 'token': control})
+        first, results = command_results(client, [[wrong], ['not json', right]])
+        assert first['broadcast_control'] is True
+        # 测试环境没有网关心跳，正确令牌得到 offline；“not json” 被忽略，不回执
+        assert results == ['bad_token', 'offline']
+
+
+def test_short_control_token_refuses_to_start(monkeypatch):
+    monkeypatch.setenv('MONITOR_TESTING', '1')
+    monkeypatch.delenv('MONITOR_MQTT_CONFIG', raising=False)
+    monkeypatch.setenv('MONITOR_VIEW_TOKEN', 'synthetic-broadcast-view-token-00000')
+    monkeypatch.setenv('MONITOR_CONTROL_TOKEN', 'short')
+    with pytest.raises(RuntimeError, match='control token'):
+        with TestClient(create_app()):
+            pass

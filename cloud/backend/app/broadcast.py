@@ -19,6 +19,7 @@ MEDIAN_WINDOW_S = 60
 SUSTAINED_S = 120
 TEMP_READY_S = 60
 REPEAT_INTERVAL_S = 300
+ANNOUNCE_INTERVAL_S = 10
 LATEST_MAX_AGE_MS = 600_000
 HISTORY_SIZE = 10
 SYS_LOW, DIA_LOW = 90, 60
@@ -31,6 +32,29 @@ DEVICE_TOPIC = f'mpm/v1/{GATEWAY}/voice/broadcast'
 DEVICE_TTL_MS = 15_000
 DEVICE_TEXT_MAX = 200
 DEVICE_HEADER = Struct('>4sBQIH')
+
+
+def readout(streams: list[dict], *, hr: bool) -> tuple[str, str]:
+    """R131 手动播报：只念快照里 VALID、LIVE、非合成的读数；设备文本超过上限时从末项逐个去掉。"""
+    v = {s['stream']: s['value'] for s in streams if s['validity'] == 'VALID' and s['source'] == 'LIVE'
+         and not s['synthetic'] and s['value'] is not None}
+    items = []
+    if hr and 'HR' in v:
+        items.append((f'心率 {v["HR"]:g} 次/分', f'心率{v["HR"]:g}'))
+    if 'PR' in v:
+        items.append((f'脉率 {v["PR"]:g} 次/分', f'脉率{v["PR"]:g}'))
+    if 'SPO2' in v:
+        items.append((f'血氧 {v["SPO2"]:g}%', f'血氧百分之{v["SPO2"]:g}'))
+    if 'TEMP' in v:
+        items.append((f'体表温度约 {v["TEMP"]:.1f} °C', f'体表温度约{v["TEMP"]:.1f}摄氏度'))
+    if 'NIBP' in v:
+        sys, dia = v['NIBP']
+        items.append((f'血压 {sys:g}/{dia:g} mmHg', f'血压收缩压{sys:g}舒张压{dia:g}'))
+    while items and len(('当前读数，' + '，'.join(sp for _, sp in items)).encode('utf-8')) > DEVICE_TEXT_MAX:
+        items.pop()
+    if not items:
+        return '当前没有有效读数。', '当前没有有效读数'
+    return '当前读数：' + '，'.join(t for t, _ in items) + '。', '当前读数，' + '，'.join(sp for _, sp in items)
 
 
 def max_age_s(param: str) -> int:
@@ -74,6 +98,7 @@ class BroadcastEngine:
         self.history: deque[dict] = deque(maxlen=HISTORY_SIZE)
         self.emitted_at: dict[str, float] = {}
         self.last_nibp: tuple[str, int] | None = None
+        self.announced_at = float('-inf')
         self.gateway_session: str | None = None
         self.online_since: int | None = None
         self.on_emit = None
@@ -148,10 +173,25 @@ class BroadcastEngine:
             if now - self.emitted_at.get(param, float('-inf')) < REPEAT_INTERVAL_S:
                 return
             self.emitted_at[param] = now
+        self.record(param, level, text, speech, now_ms)
+
+    def record(self, param, level, text, speech, now_ms):
         self.history.appendleft({'id': str(next(IDS)), 'ts': now_ms, 'param': param, 'level': level,
                                  'text': text, 'disclaimer': DISCLAIMER, 'speech': speech})
         if self.on_emit is not None:
             self.on_emit(now_ms, speech)
+
+    def announce(self, streams: list[dict]) -> str:
+        """网页“立即播报”：不占用各参数的 300 s 限频，自身 10 s 一次；网关不在线时不播。"""
+        if self.online_since is None:
+            return 'offline'
+        now = self.monotonic()
+        if now - self.announced_at < ANNOUNCE_INTERVAL_S:
+            return 'rate_limited'
+        self.announced_at = now
+        text, speech = readout(streams, hr='HR' in self.params)
+        self.record('NOW', 'info', text, speech, int(self.clock() * 1000))
+        return 'ok'
 
     def fields(self, now_ms: int) -> dict:
         self.expire_windows(self.monotonic(), now_ms)

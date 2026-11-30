@@ -42,6 +42,7 @@ export function setupMonitorDOM(container: HTMLElement): void {
           <button id="freeze" aria-pressed="false">冻结</button>
           <button id="demo-toggle" aria-pressed="false">演示</button>
           <button id="speak-toggle" aria-pressed="false" hidden title="用浏览器朗读云端播报，默认关闭">朗读播报</button>
+          <button id="announce-now" hidden title="让云端立即播报当前读数，设备喇叭与网页朗读同时收到；需要控制令牌">立即播报</button>
           <button id="open-access">连接</button>
           <button id="fullscreen" aria-pressed="false">全屏</button>
         </div>

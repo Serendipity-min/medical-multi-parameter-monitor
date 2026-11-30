@@ -31,6 +31,16 @@ export function readBroadcast(snapshot: Snapshot | null): BroadcastState {
   return { supported: true, latest, history };
 }
 
+// R131 立即播报的回执文案；未知结果原样显示，便于现场排查。
+export const ANNOUNCE_LABEL: Record<string, string> = {
+  ok: '已播报', rate_limited: '10 秒内只能播一次', bad_token: '控制令牌无效', offline: '网关不在线', disabled: '未启用',
+};
+
+export function announceResult(snapshot: Snapshot | null): string | null {
+  const result = snapshot?.command_result;
+  return result && result.action === 'broadcast_now' && typeof result.result === 'string' ? result.result : null;
+}
+
 // 后端重启后 id 从 1 重新编号，去重键须带上时间。
 export const broadcastKey = (item: Broadcast): string => `${item.id}:${item.ts}`;
 

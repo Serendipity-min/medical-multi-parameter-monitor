@@ -23,6 +23,7 @@ class Hub:
         self.subscribers: dict[asyncio.Queue, str] = {}
         self._broker_connected = False
         self.broadcast = BroadcastEngine(clock, monotonic, hr=broadcast_hr) if broadcast else None
+        self.broadcast_control = False   # R131：配置了控制令牌时由 main 置位，网页据此显示“立即播报”
         self.accepted = self.rejected = 0
 
     @property
@@ -177,9 +178,20 @@ class Hub:
             if gateway == BROADCAST_GATEWAY:
                 self._sync_broadcast_gateway()
                 snapshot.update(self.broadcast.fields(snapshot['server_time']))
+                if self.broadcast_control:   # 未配置时不出现该字段，旧快照契约不变
+                    snapshot['broadcast_control'] = True
             else:
                 snapshot.update(broadcast=None, broadcast_history=[])
         return snapshot
+
+    def announce(self, gateway: str) -> str:
+        if self.broadcast is None or not self.broadcast_control or gateway != BROADCAST_GATEWAY:
+            return 'disabled'
+        self._sync_broadcast_gateway()
+        result = self.broadcast.announce(self.snapshot(gateway)['streams'])
+        if result == 'ok':
+            self.publish(gateway)
+        return result
 
     def publish(self, only_gateway=None):
         snapshots = {}
