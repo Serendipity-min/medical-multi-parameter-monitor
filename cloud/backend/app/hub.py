@@ -98,8 +98,9 @@ class Hub:
                 elif message.stream == 'NODE_STATUS':
                     if (self._state(message.gateway_id, message.node_id) != 'ONLINE'
                             or previous and message.session_id != previous[0].session_id):
-                        if broadcast.windows.keys() & CHANNELS[message.node_id]:
-                            broadcast.windows.clear()
+                        # R130：只清该节点自己的参数窗口，D 掉线不拖累 A 的 SpO₂/PR。
+                        for param in broadcast.windows.keys() & set(CHANNELS[message.node_id]):
+                            del broadcast.windows[param]
                 elif message.stream in broadcast.params:
                     self._sync_broadcast_gateway()
                     if (self._state(message.gateway_id, message.node_id) == 'ONLINE'

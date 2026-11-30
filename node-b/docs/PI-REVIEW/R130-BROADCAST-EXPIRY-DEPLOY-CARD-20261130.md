@@ -18,29 +18,31 @@
 
 ## 1. 修改（`claude/r130-broadcast-expiry`，基于 main `bf9df58`）
 
-只改 `cloud/backend/app/broadcast.py`：
+改 `cloud/backend/app/broadcast.py` 和 `cloud/backend/app/hub.py`：
 1. **按参数过期：** 某参数超龄、STALE、OFFLINE 或 INVALID，只删除该参数自己的窗口。网关掉线、换会话、Broker 断开仍由 `sync_gateway` 清空全部，这一点不变。
 2. **TEMP 新鲜门槛 10 s**（其余标量仍为 5 s）。依据：实录时间戳差最大 5 s，加到达时龄约 2.6 s，最老约 7.6 s；10 s 留出余量。超过 10 s 没有新的 TEMP，仍然重新计时。
-3. 60 s 准备、300 s 限频、NIBP 规则、播报文本、MPB1 编码、下发主题都不变。
+3. **节点掉线只清该节点的窗口**（`hub.py`）：原来任一节点状态不是 ONLINE 时，只要它有窗口，就清空全部窗口；现在只删除该节点自己参数的窗口。
+4. 60 s 准备、300 s 限频、NIBP 规则、播报文本、MPB1 编码、下发主题都不变。
 
 **不改的部分：**
 - `hub.py` 快照的 5 s 新鲜期不变，网页上 TEMP 仍会偶尔闪 “--”。是否放宽另行决定。
 - D 只发约 80% 帧的根因（R128，L-17）另案处理。
 
 **测试**（项目 venv，`MONITOR_TESTING=1`）：
-- 后端全套 110 passed、6 skipped；五板用例 6 passed；`test_broadcast.py` 61 passed。
+- 后端全套 111 passed、6 skipped；五板档 `test_five_node.py` + `test_broadcast.py` 68 passed。
 - 新增和改写的用例：
   - `test_expired_scalar_clears_only_its_own_window_and_invalid_temp_breaks_continuity`：SpO₂ 停发不再拖累 TEMP；
   - `test_temp_survives_r129_timestamp_gaps_and_unrelated_invalid_scalars`：按 R129 节律（时间戳差 0–5 s、到达晚 2 s、PR 每秒一条 INVALID），TEMP 在首条到达后 60 s 播出；
-  - `test_temp_gap_of_ten_seconds_restarts_the_minute`：TEMP 断 10 s 后重新计时。
-- 用旧代码跑前两条用例，都失败；用新代码都通过。
+  - `test_temp_gap_of_ten_seconds_restarts_the_minute`：TEMP 断 10 s 后重新计时；
+  - `test_offline_node_clears_only_its_own_windows`：温度节点掉线后，SpO₂ 仍在 180 s 播出。
+- 用旧代码跑第 1、2、4 条用例，都失败；用新代码都通过。
 
 ## 2. 部署（只动后端服务）
 
 **禁止：** 改 ACL；重启或 SIGHUP Broker；改 Nginx；动 WebAI；发布网页；改原有 release、环境、env 或 drop-in（只新建）；回执中写出令牌或口令原文。
 
 1. **源码身份：** 取本卡所在提交（回执写完整 SHA）。执行 `git archive <SHA> cloud/backend`，去掉 `cloud/backend/tests`，做成未压缩 tar。回执写 tar 的 SHA-256，并逐成员与 Git blob 核对。
-2. **Release：** 新建 `releases/r130-<短SHA>/`，解包后逐文件重算 SHA。只有 `cloud/backend/app/broadcast.py` 与现网 `closeout-a5c6dd5` 不同，其余文件必须逐字节相同，回执列出对比结果。
+2. **Release：** 新建 `releases/r130-<短SHA>/`，解包后逐文件重算 SHA。只有 `cloud/backend/app/broadcast.py`、`hub.py` 与现网 `closeout-a5c6dd5` 不同，其余文件必须逐字节相同，回执列出对比结果。
 3. **环境：** 沿用 `environments/closeout-a5c6dd5`，依赖不变，不新建 venv。
 4. **切换前检查：** 用该环境、以服务账号身份导入新 release 的 `app.main:create_app`，加载现网 `backend.env` 不报错。失败即停止。
 5. **备份：** 备份到 `/opt/medical-monitor/backups/r130-<随机>/`，内容为 webbackend 的 unit、全部 drop-in、env 和切换前 MainPID。写 `rollback.py`，先做语法检查。
@@ -48,7 +50,7 @@
 7. **切换后检查：**
    - `systemctl show`：`MONITOR_BROADCAST=1`、`MONITOR_BROADCAST_DEVICE=1`、HR 键未设；
    - 健康接口返回 ok，MQTT 已连接；
-   - 进程实际加载的 `broadcast.py` 的 SHA-256 等于 Git blob；
+   - 进程实际加载的 `broadcast.py`、`hub.py` 的 SHA-256 等于 Git blob；
    - Mosquitto、Nginx、webai 的 PID 切换前后不变。
 8. **回退：** 任一检查失败，删除 `95-r130.conf`，`daemon-reload`，只重启 webbackend，即回到 `closeout-a5c6dd5`。回执写明是否触发回退。
 

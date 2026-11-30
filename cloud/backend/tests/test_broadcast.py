@@ -299,6 +299,19 @@ def test_temp_gap_of_ten_seconds_restarts_the_minute():
     assert feed.snapshot()['broadcast']['ts'] == (EPOCH+112)*1000
 
 
+def test_offline_node_clears_only_its_own_windows():
+    feed = Feed()
+    for t in range(181):
+        feed.t = t
+        feed.send('SPO2', 85.0)
+        if t < 100:
+            feed.send('TEMP', 30.0)
+        if t == 100:
+            temp_node = next(node for node, streams in CHANNELS.items() if 'TEMP' in streams)
+            feed.hub.ingest(feed.frame(temp_node, 'NODE_STATUS', 'OFFLINE', source='MOCK', synthetic=True))
+    assert [e['param'] for e in feed.snapshot()['broadcast_history']] == ['SPO2', 'TEMP']
+
+
 @pytest.mark.parametrize('stop', ['will', 'stale', 'broker', 'new-session'])
 def test_gateway_loss_clears_latest_history_and_windows_without_replaying(stop):
     feed = Feed()
