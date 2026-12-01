@@ -23,6 +23,7 @@ class Hub:
         self.subscribers: dict[asyncio.Queue, str] = {}
         self._broker_connected = False
         self.broadcast = BroadcastEngine(clock, monotonic, hr=broadcast_hr) if broadcast else None
+        self.broadcast_control = False   # R131：配置了控制令牌时由 main 置位，网页据此显示“立即播报”
         self.accepted = self.rejected = 0
 
     @property
@@ -98,8 +99,9 @@ class Hub:
                 elif message.stream == 'NODE_STATUS':
                     if (self._state(message.gateway_id, message.node_id) != 'ONLINE'
                             or previous and message.session_id != previous[0].session_id):
-                        if broadcast.windows.keys() & CHANNELS[message.node_id]:
-                            broadcast.windows.clear()
+                        # R130：只清该节点自己的参数窗口，D 掉线不拖累 A 的 SpO₂/PR。
+                        for param in broadcast.windows.keys() & set(CHANNELS[message.node_id]):
+                            del broadcast.windows[param]
                 elif message.stream in broadcast.params:
                     self._sync_broadcast_gateway()
                     if (self._state(message.gateway_id, message.node_id) == 'ONLINE'
@@ -176,9 +178,18 @@ class Hub:
             if gateway == BROADCAST_GATEWAY:
                 self._sync_broadcast_gateway()
                 snapshot.update(self.broadcast.fields(snapshot['server_time']))
+                if self.broadcast_control:   # 未配置时不出现该字段，旧快照契约不变
+                    snapshot['broadcast_control'] = True
             else:
                 snapshot.update(broadcast=None, broadcast_history=[])
         return snapshot
+
+    def announce(self, gateway: str) -> str:
+        if self.broadcast is None or not self.broadcast_control or gateway != BROADCAST_GATEWAY:
+            return 'disabled'
+        self._sync_broadcast_gateway()
+        # 不在这里推送快照：会占满发指令连接的单槽队列，挤掉随后的回执；常规 0.1 s 推送会带上新播报。
+        return self.broadcast.announce(self.snapshot(gateway)['streams'])
 
     def publish(self, only_gateway=None):
         snapshots = {}

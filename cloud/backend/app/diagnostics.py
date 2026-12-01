@@ -31,6 +31,12 @@ EVENTS = {
     'mqtt_metrics',
     'mqtt_broadcast_failed',
     'backend_stopped',
+    # R132：网页“立即播报”指令审计，每条指令一条，结果写在事件名里。
+    'broadcast_now_ok',
+    'broadcast_now_rate_limited',
+    'broadcast_now_bad_token',
+    'broadcast_now_offline',
+    'broadcast_now_disabled',
 }
 FIELDS = {
     'code',
@@ -41,6 +47,7 @@ FIELDS = {
     'attempts',
     'signal',
     'openssl_code',
+    'issued_ms',
 }
 
 

@@ -2,14 +2,16 @@
 
 import sys
 import json
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fastapi import WebSocketDisconnect
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from app.broadcast import DEVICE_TOPIC, DISCLAIMER, GATEWAY, blood_pressure, device_frame
+from app.broadcast import DEVICE_TEXT_MAX, DEVICE_TOPIC, DISCLAIMER, GATEWAY, blood_pressure, device_frame, readout
 from app.hub import Hub
 from app.main import create_app
 from app.mqtt_adapter import MqttAdapter
@@ -249,16 +251,17 @@ def test_filtered_data_cannot_drive_nibp_or_rolling_broadcasts(fields):
     assert feed.snapshot()['broadcast_history'] == []
 
 
-def test_expired_scalar_clears_all_continuous_windows_and_invalid_temp_breaks_continuity():
+def test_expired_scalar_clears_only_its_own_window_and_invalid_temp_breaks_continuity():
+    # R130：SpO₂ 停发只清它自己的窗口，不再拖累 TEMP（R54 原规则为清空全部）。
     feed = Feed()
-    for t in range(115):
+    for t in range(61):
         feed.t = t
         if t < 50:
             feed.send('SPO2', 89.0)
         feed.send('TEMP', 30.0)
-        if t < 114:
+        if t < 60:
             assert feed.snapshot()['broadcast'] is None
-    assert feed.snapshot()['broadcast']['ts'] == (EPOCH+114)*1000
+    assert feed.snapshot()['broadcast']['ts'] == (EPOCH+60)*1000
 
     feed = Feed()
     for t in range(121):
@@ -267,6 +270,48 @@ def test_expired_scalar_clears_all_continuous_windows_and_invalid_temp_breaks_co
         if t < 120:
             assert feed.snapshot()['broadcast'] is None
     assert feed.snapshot()['broadcast']['param'] == 'TEMP'
+
+
+def r129_temp_feed(deltas, *, until):
+    """按 R129 实录 D 的 TEMP 节律喂数：时间戳为整秒锚，相邻差 0–5 s，约 2 s 后到达；A 的 PR 每秒一条 INVALID。"""
+    feed, stamp, arrivals = Feed(), 0, {}
+    for d in deltas:
+        stamp += d
+        arrivals.setdefault(stamp + 2, []).append(stamp)
+    for t in range(until):
+        feed.t = t
+        feed.send('PR', 0.0, validity='INVALID')
+        for ts in arrivals.get(t, []):
+            feed.send('TEMP', 24.0, timestamp=(EPOCH + ts) * 1000)
+    return feed
+
+
+def test_temp_survives_r129_timestamp_gaps_and_unrelated_invalid_scalars():
+    deltas = [0] + [1, 2, 0, 1, 3, 1, 4, 1, 1, 5, 2, 1, 0, 3, 1] * 8
+    feed = r129_temp_feed(deltas, until=70)
+    history = feed.snapshot()['broadcast_history']
+    assert [e['param'] for e in history] == ['TEMP'] and history[0]['ts'] == (EPOCH+62)*1000
+
+
+def test_temp_gap_of_ten_seconds_restarts_the_minute():
+    deltas = [0] + [1] * 40 + [10] + [1] * 70
+    feed = r129_temp_feed(deltas, until=100)
+    assert feed.snapshot()['broadcast'] is None
+    feed = r129_temp_feed(deltas, until=113)
+    assert feed.snapshot()['broadcast']['ts'] == (EPOCH+112)*1000
+
+
+def test_offline_node_clears_only_its_own_windows():
+    feed = Feed()
+    for t in range(181):
+        feed.t = t
+        feed.send('SPO2', 85.0)
+        if t < 100:
+            feed.send('TEMP', 30.0)
+        if t == 100:
+            temp_node = next(node for node, streams in CHANNELS.items() if 'TEMP' in streams)
+            feed.hub.ingest(feed.frame(temp_node, 'NODE_STATUS', 'OFFLINE', source='MOCK', synthetic=True))
+    assert [e['param'] for e in feed.snapshot()['broadcast_history']] == ['SPO2', 'TEMP']
 
 
 @pytest.mark.parametrize('stop', ['will', 'stale', 'broker', 'new-session'])
@@ -356,3 +401,138 @@ def test_feature_flags_and_optional_wss_fields(monkeypatch, monitor_snapshot, br
         else:
             assert snap['broadcast'] is None and snap['broadcast_history'] == []
             assert ('HR' in app.state.hub.broadcast.params) == (hr == '1')
+
+
+def stream(name, value, validity='VALID', source='LIVE', synthetic=False):
+    return {'stream': name, 'value': value, 'validity': validity, 'source': source, 'synthetic': synthetic}
+
+
+def test_readout_reads_only_valid_live_values_and_fits_device_limit():
+    streams = [stream('HR', 71.0), stream('PR', 72.0), stream('SPO2', 98.0), stream('TEMP', 30.24),
+               stream('NIBP', [129.0, 76.0]), stream('RR', 16.0), stream('SPO2', 50.0, validity='STALE'),
+               stream('PR', 60.0, source='MOCK', synthetic=True)]
+    text, speech = readout(streams, hr=False)
+    assert text == '当前读数：脉率 72 次/分，血氧 98%，体表温度约 30.2 °C，血压 129/76 mmHg。'
+    assert speech == '当前读数，脉率72，血氧百分之98，体表温度约30.2摄氏度，血压收缩压129舒张压76'
+    assert readout(streams, hr=True)[1].startswith('当前读数，心率71，脉率72')
+    assert readout([stream('TEMP', None, validity='INVALID')], hr=False) == ('当前没有有效读数。', '当前没有有效读数')
+    huge = [stream('PR', 1e40), stream('SPO2', 1e40), stream('TEMP', 1e40), stream('NIBP', [1e40, 1e40])]
+    assert len(readout(huge, hr=False)[1].encode('utf-8')) <= DEVICE_TEXT_MAX
+
+
+def test_announce_now_is_rate_limited_and_leaves_rule_suppression_alone():
+    feed = Feed()
+    feed.hub.broadcast_control = True
+    spoken = []
+    feed.hub.broadcast.on_emit = lambda ms, speech: spoken.append(speech)
+    assert feed.hub.announce(GATEWAY) == 'offline'
+    for t in range(61):
+        feed.t = t
+        feed.send('TEMP', 30.0)
+    assert feed.hub.announce(GATEWAY) == 'ok'
+    feed.t = 65
+    assert feed.hub.announce(GATEWAY) == 'rate_limited'
+    feed.t = 71
+    feed.send('TEMP', 30.0)
+    assert feed.hub.announce(GATEWAY) == 'ok'
+    assert [e['param'] for e in feed.snapshot()['broadcast_history']] == ['NOW', 'NOW', 'TEMP']
+    assert spoken == ['体表温度约30.0摄氏度'] + ['当前读数，体表温度约30.0摄氏度'] * 2
+    feed.hub.broadcast_control = False
+    assert feed.hub.announce(GATEWAY) == 'disabled'
+    assert Feed(gateway='GW-DEV-001').hub.announce('GW-DEV-001') == 'disabled'
+
+
+def command_results(client, batches):
+    """每批指令连发，然后等一条回执。"""
+    with client.websocket_connect('/ws/v1/monitor', headers={'origin': 'http://testserver'}) as ws:
+        ws.send_json({'gateway_id': GATEWAY})
+        first, results = ws.receive_json(), []
+        for batch in batches:
+            for frame in batch:
+                ws.send_text(frame)
+            for _ in range(50):
+                data = ws.receive_json()
+                if 'command_result' in data:
+                    results.append(data['command_result']['result'])
+                    break
+        ws.close()
+        while ws.receive()['type'] == 'websocket.send':
+            pass
+    return first, results
+
+
+@pytest.mark.parametrize('control', [None, 'synthetic-broadcast-control-token-0000'])
+def test_broadcast_now_command_over_monitor_socket(monkeypatch, tmp_path, control):
+    monkeypatch.setenv('MONITOR_TESTING', '1')
+    monkeypatch.setenv('MONITOR_LOG_DIR', str(tmp_path))
+    monkeypatch.delenv('MONITOR_MQTT_CONFIG', raising=False)
+    monkeypatch.setenv('MONITOR_VIEW_TOKEN', 'synthetic-broadcast-view-token-00000')
+    monkeypatch.setenv('MONITOR_PUBLIC_VIEW', '1')
+    monkeypatch.setenv('MONITOR_ALLOWED_ORIGINS', 'http://testserver')
+    monkeypatch.setenv('MONITOR_BROADCAST', '1')
+    if control is None:
+        monkeypatch.delenv('MONITOR_CONTROL_TOKEN', raising=False)
+    else:
+        monkeypatch.setenv('MONITOR_CONTROL_TOKEN', control)
+    with TestClient(create_app()) as client:
+        if control is None:
+            # 未配置控制令牌：不出现按钮字段，指令被忽略，连接保持
+            first, _ = command_results(client, [])
+            assert 'broadcast_control' not in first
+            return
+        wrong = json.dumps({'action': 'broadcast_now', 'token': 'x' * 40})
+        right = json.dumps({'action': 'broadcast_now', 'token': control})
+        first, results = command_results(client, [[wrong], ['not json', right]])
+        assert first['broadcast_control'] is True
+        # 测试环境没有网关心跳，正确令牌得到 offline；“not json” 被忽略，不回执
+        assert results == ['bad_token', 'offline']
+        # 网关上线后成功播报，审计带 issued_ms
+        now = int(time.time() * 1000)
+        client.app.state.hub.broker_connected = True
+        for node, stream in [('GATEWAY', 'GATEWAY_STATUS')] + [(n, 'NODE_STATUS') for n in CHANNELS]:
+            client.app.state.hub.ingest(Telemetry(
+                gateway_id=GATEWAY, node_id=node, stream=stream, value='ONLINE', unit=UNITS[stream], timestamp=now,
+                seq=1, session_id='capture-1', source='MOCK', validity='VALID', synthetic=True))
+        assert command_results(client, [[right]])[1] == ['ok']
+        issued = client.app.state.hub.broadcast.history[0]['ts']
+    audit = [json.loads(line) for line in (tmp_path / 'backend.jsonl').read_text(encoding='utf-8').splitlines()]
+    assert [(r['event'], r['severity']) for r in audit] == [
+        ('broadcast_now_bad_token', 'warning'), ('broadcast_now_offline', 'notice'), ('broadcast_now_ok', 'notice')]
+    assert audit[-1]['issued_ms'] == issued and control not in json.dumps(audit)
+    assert audit[0]['rejected'] == 1
+
+
+def test_bad_tokens_are_throttled_in_the_audit_and_close_the_connection(monkeypatch, tmp_path):
+    monkeypatch.setenv('MONITOR_TESTING', '1')
+    monkeypatch.setenv('MONITOR_LOG_DIR', str(tmp_path))
+    monkeypatch.delenv('MONITOR_MQTT_CONFIG', raising=False)
+    monkeypatch.setenv('MONITOR_VIEW_TOKEN', 'synthetic-broadcast-view-token-00000')
+    monkeypatch.setenv('MONITOR_PUBLIC_VIEW', '1')
+    monkeypatch.setenv('MONITOR_ALLOWED_ORIGINS', 'http://testserver')
+    monkeypatch.setenv('MONITOR_BROADCAST', '1')
+    monkeypatch.setenv('MONITOR_CONTROL_TOKEN', 'synthetic-broadcast-control-token-0000')
+    wrong = json.dumps({'action': 'broadcast_now', 'token': 'x' * 40})
+    with TestClient(create_app()) as client:
+        # 每条连接前 3 次有回执，第 4 次断开；两条连接共 6 次错令牌，10 s 内审计只有 1 行
+        for _ in range(2):
+            assert command_results(client, [[wrong]] * 3)[1] == ['bad_token'] * 3
+        with client.websocket_connect('/ws/v1/monitor', headers={'origin': 'http://testserver'}) as ws:
+            ws.send_json({'gateway_id': GATEWAY})
+            ws.receive_json()
+            for _ in range(4):
+                ws.send_text(wrong)
+            with pytest.raises(WebSocketDisconnect):
+                while True:
+                    ws.receive_json()
+    audit = [json.loads(line) for line in (tmp_path / 'backend.jsonl').read_text(encoding='utf-8').splitlines()]
+    assert [(r['event'], r['rejected']) for r in audit] == [('broadcast_now_bad_token', 1)]
+
+
+def test_short_control_token_refuses_to_start(monkeypatch):
+    monkeypatch.setenv('MONITOR_TESTING', '1')
+    monkeypatch.delenv('MONITOR_MQTT_CONFIG', raising=False)
+    monkeypatch.setenv('MONITOR_VIEW_TOKEN', 'synthetic-broadcast-view-token-00000')
+    monkeypatch.setenv('MONITOR_CONTROL_TOKEN', 'short')
+    with pytest.raises(RuntimeError, match='control token'):
+        with TestClient(create_app()):
+            pass

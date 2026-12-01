@@ -1,7 +1,7 @@
 // 播报字段校验与朗读去重回归：只用合成快照和替身语音接口，不连接网络或设备。
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BROADCAST_TTL_MS, BroadcastSpeaker, readBroadcast, spokenText } from '../src/model/broadcast';
+import { ANNOUNCE_LABEL, BROADCAST_TTL_MS, BroadcastSpeaker, announceResult, readBroadcast, spokenText } from '../src/model/broadcast';
 import type { Broadcast, Snapshot } from '../src/types';
 
 const item = (overrides: Partial<Broadcast> = {}): Broadcast => ({ id: 'b1', ts: 1_000_000, param: 'TEMP', level: 'info',
@@ -88,5 +88,15 @@ test('没有中文语音或朗读出错时给出状态，有中文语音时指�
   } finally {
     if (saved) Object.defineProperty(globalThis, 'SpeechSynthesisUtterance', saved);
     else delete (globalThis as Record<string, unknown>).SpeechSynthesisUtterance;
+  }
+});
+
+test('立即播报回执只认 broadcast_now，并有对应文案', () => {
+  assert.equal(announceResult(null), null);
+  assert.equal(announceResult(snapshot()), null);
+  assert.equal(announceResult(snapshot({ command_result: { action: 'other', result: 'ok' } })), null);
+  for (const result of ['ok', 'rate_limited', 'bad_token', 'offline', 'disabled']) {
+    assert.equal(announceResult(snapshot({ command_result: { action: 'broadcast_now', result } })), result);
+    assert.ok(ANNOUNCE_LABEL[result]);
   }
 });

@@ -35,6 +35,9 @@ export interface Snapshot {
   // WP-AY 云端播报（可选字段）：未升级或未开启播报的后端不发送，页面据此隐藏播报条。
   broadcast?: Broadcast | null;
   broadcast_history?: Broadcast[];
+  // R131 立即播报：后端配置了控制令牌时为 true；指令回执只附在发指令连接的一份快照上。
+  broadcast_control?: boolean;
+  command_result?: { action: string; result: string };
 }
 
 export interface Broadcast {

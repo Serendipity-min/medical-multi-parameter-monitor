@@ -6,12 +6,14 @@ import json
 import logging
 import os
 import secrets
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from .mqtt_adapter import MqttAdapter
+from .diagnostics import EventLog
 from .hub import Hub
 
 logger = logging.getLogger('medical-monitor')
@@ -35,7 +37,11 @@ def create_app() -> FastAPI:
         view_token = os.environ.get('MONITOR_VIEW_TOKEN', '')
         if len(view_token) < 32:
             raise RuntimeError('Configure a view token of at least 32 characters')
-        app.state.tokens = {'view': view_token}
+        control_token = os.environ.get('MONITOR_CONTROL_TOKEN', '')
+        if control_token and len(control_token) < 32:
+            raise RuntimeError('Configure a control token of at least 32 characters')
+        app.state.tokens = {'view': view_token, 'control': control_token}
+        app.state.bad_token_log = {'last': float('-inf'), 'pending': 0}
         app.state.public_view = os.environ.get('MONITOR_PUBLIC_VIEW') == '1'
         app.state.origins = set(
             os.environ.get('MONITOR_ALLOWED_ORIGINS', 'http://127.0.0.1:5173').split(',')
@@ -47,6 +53,7 @@ def create_app() -> FastAPI:
             broadcast=os.environ.get('MONITOR_BROADCAST') == '1',
             broadcast_hr=os.environ.get('MONITOR_BROADCAST_HR') == '1',
         )
+        app.state.hub.broadcast_control = bool(control_token) and app.state.hub.broadcast is not None
         config = os.environ.get('MONITOR_MQTT_CONFIG')
         # 单元测试可显式关闭网络；正式启动缺少配置立即失败，避免假健康。
         if not config and os.environ.get('MONITOR_TESTING') != '1':
@@ -54,6 +61,8 @@ def create_app() -> FastAPI:
         adapter = MqttAdapter(app.state.hub, config,
                               broadcast_device=os.environ.get('MONITOR_BROADCAST_DEVICE') == '1') if config else None
         app.state.adapter = adapter
+        # 指令审计与 MQTT 事件共用同一个轮转日志；测试环境没有适配器时只写 stdout。
+        app.state.events = adapter.log if adapter else EventLog('backend', os.environ.get('MONITOR_LOG_DIR'))
         mqtt_task = asyncio.create_task(adapter.run()) if adapter else None
 
         async def tick():
@@ -68,6 +77,8 @@ def create_app() -> FastAPI:
             if mqtt_task:
                 mqtt_task.cancel()
                 await asyncio.gather(mqtt_task, return_exceptions=True)
+            else:
+                app.state.events.close()
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
@@ -120,6 +131,35 @@ def create_app() -> FastAPI:
             return False
         return True
 
+    def command(raw: str, gateway: str) -> str | None:
+        """R131：查看连接上的控制指令，目前只有“立即播报”。未配置控制令牌时忽略一切指令，与旧行为相同。"""
+        if not app.state.tokens['control'] or len(raw) > 4096:
+            return None
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            return None
+        if not isinstance(data, dict) or data.get('action') != 'broadcast_now':
+            return None
+        token = data.get('token', '')
+        if (not isinstance(token, str) or not token.isascii()
+                or not secrets.compare_digest(token, app.state.tokens['control'])):
+            result = 'bad_token'
+        else:
+            result = app.state.hub.announce(gateway)
+        # R132 审计：只记结果；成功时附 issued_ms，可与 voice/broadcast 帧对账。令牌、地址、文本都不记。
+        if result == 'bad_token':
+            # 公开查看时任何人都能发错令牌：全局 10 s 最多记一条，rejected 为累计次数，防止刷掉 MQTT 事件。
+            throttle = app.state.bad_token_log
+            throttle['pending'] += 1
+            if time.monotonic() - throttle['last'] >= 10:
+                app.state.events.emit('broadcast_now_bad_token', 'warning', rejected=throttle['pending'])
+                throttle.update(last=time.monotonic(), pending=0)
+            return result
+        fields = {'issued_ms': app.state.hub.broadcast.history[0]['ts']} if result == 'ok' else {}
+        app.state.events.emit('broadcast_now_' + result, 'notice', **fields)
+        return result
+
     # 每个浏览器只占一个最新快照槽；发送超时和接收断开都必须释放订阅与协程。
     @app.websocket('/ws/v1/monitor')
     async def monitor(ws: WebSocket):
@@ -142,8 +182,21 @@ def create_app() -> FastAPI:
                 await asyncio.wait_for(ws.send_json(snapshot), timeout=5)
 
         async def receiver():
+            bad_tokens = 0
             while True:
-                await receive_text_frame(ws)
+                result = command(await receive_text_frame(ws), ws.state.gateway_id)
+                if result == 'bad_token':
+                    bad_tokens += 1
+                    if bad_tokens > 3:
+                        raise ValueError('too many bad control tokens')   # 结束本连接，finally 回收
+                if result is not None:
+                    # 结果只回给发指令的连接，附在一份最新快照上。单槽队列已满时用它替换排队的旧快照；
+                    # 波形批次模式不丢批次，队列满时放弃回执（播报历史照常可见）。
+                    if queue.full() and not hub.wave_batches:
+                        queue.get_nowait()
+                    with contextlib.suppress(asyncio.QueueFull):
+                        queue.put_nowait(dict(hub.snapshot(ws.state.gateway_id),
+                                              command_result={'action': 'broadcast_now', 'result': result}))
 
         tasks = {asyncio.create_task(sender()), asyncio.create_task(receiver())}
         try:

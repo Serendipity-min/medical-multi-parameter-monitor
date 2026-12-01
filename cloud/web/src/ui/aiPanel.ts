@@ -1,4 +1,5 @@
 // 单一问答实例随路由装卸 DOM，令牌、会话和有界历史只保存在当前浏览器内存。
+import { bjDateTime } from '../model/beijingTime';
 import type { MonitorStore } from '../state/monitorStore';
 import type { ScalarChannel } from '../types';
 import { modelLabel, validResponse, voiceLabels, type AiResponse } from './aiResponse';
@@ -87,7 +88,7 @@ export class AiPanel {
     const summary = document.createElement('summary'); summary.textContent = `回答依据 · ${data.facts.length} 项事实 · ${data.voice_status}`;
     details.append(summary);
     for (const fact of data.facts) {
-      const row = document.createElement('p'); row.textContent = `${fact.label} · ${fact.node_id} · ${fact.validity} / ${fact.source}${fact.synthetic ? ' / synthetic' : ''} · ${new Date(fact.timestamp).toLocaleString()} · ${fact.session_id} #${fact.seq}`;
+      const row = document.createElement('p'); row.textContent = `${fact.label} · ${fact.node_id} · ${fact.validity} / ${fact.source}${fact.synthetic ? ' / synthetic' : ''} · ${bjDateTime(fact.timestamp)} · ${fact.session_id} #${fact.seq}`;
       details.append(row);
     }
     const provenance = document.createElement('p'); provenance.textContent = `回答 ${data.turn_id} · 会话 ${data.session_id} · 事实 ${data.fact_digest}`;
