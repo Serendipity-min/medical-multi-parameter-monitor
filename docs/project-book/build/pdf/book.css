@@ -1,0 +1,83 @@
+/* 项目书 PDF 版式：A4，Paged.js 分页；正文思源宋体，标题思源黑体。 */
+:root {
+  --ink: #1f2328;
+  --muted: #5b6470;
+  --accent: #1f3864;
+  --rule: #c9d1db;
+  --head-bg: #e3ebf5;
+  --code-bg: #f3f5f7;
+  --serif: "Noto Serif CJK SC", "Source Han Serif SC", serif;
+  --sans: "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
+  --mono: "Noto Sans Mono CJK SC", "DejaVu Sans Mono", monospace;
+}
+
+@page {
+  size: A4;
+  margin: 22mm 18mm 20mm 18mm;
+  @top-left { content: "五板多参数监护仪项目书"; font: 8pt var(--sans); color: #8a939e; }
+  @top-right { content: string(chapter); font: 8pt var(--sans); color: #8a939e; }
+  @bottom-center { content: "第 " counter(page) " 页 / 共 " counter(pages) " 页"; font: 8pt var(--sans); color: #8a939e; }
+}
+@page cover { margin: 0; @top-left { content: none; } @top-right { content: none; } @bottom-center { content: none; } }
+@page toc { @top-right { content: "目录"; } }
+@page wide { size: A4 landscape; margin: 16mm 16mm 16mm 16mm; }
+
+html { font: 10.5pt/1.7 var(--serif); color: var(--ink); }
+body { margin: 0; }
+
+/* 封面：只有文字 */
+.cover { page: cover; height: 297mm; display: flex; flex-direction: column; justify-content: center; padding: 0 28mm; box-sizing: border-box;
+  border-left: 10mm solid var(--accent); }
+.cover-title { font: 700 30pt/1.3 var(--sans); color: var(--accent); }
+.cover-sub { font: 400 14pt/1.6 var(--sans); color: var(--muted); margin-top: 8mm; }
+.cover-meta { font: 400 11pt/1.9 var(--sans); color: var(--ink); margin-top: 40mm; border-top: 1px solid var(--rule); padding-top: 6mm; }
+
+/* 目录：带页码 */
+.toc { page: toc; break-after: page; }
+.toc-title { font: 700 18pt var(--sans); color: var(--accent); margin: 0 0 8mm; string-set: none; }
+.toc ul { list-style: none; padding: 0; margin: 0; }
+.toc li { margin: 1.2mm 0; }
+.toc li.toc-1 { font: 700 11pt var(--sans); margin-top: 4mm; }
+.toc li.toc-2 { font: 400 10pt var(--serif); padding-left: 7mm; }
+.toc a { color: inherit; text-decoration: none; display: flex; }
+.toc a::after { content: target-counter(attr(href), page); margin-left: auto; padding-left: 4mm; font-family: var(--sans); }
+
+/* 标题 */
+h1, h2, h3, h4 { font-family: var(--sans); color: var(--accent); line-height: 1.35; break-after: avoid; }
+main h1 { font-size: 20pt; break-before: page; string-set: chapter content(text); margin: 0 0 6mm; padding-bottom: 3mm; border-bottom: 2px solid var(--accent); }
+h2 { font-size: 14pt; margin: 7mm 0 3mm; }
+h3 { font-size: 11.5pt; margin: 5mm 0 2mm; }
+h4 { font-size: 10.5pt; margin: 4mm 0 1.5mm; }
+
+p { margin: 0 0 2.2mm; text-align: justify; }
+ul, ol { margin: 0 0 2.5mm; padding-left: 6mm; }
+li { margin: 0.6mm 0; }
+blockquote { margin: 2mm 0 3mm; padding: 1.5mm 4mm; border-left: 3px solid var(--rule); color: var(--muted); background: #fafbfc; }
+blockquote p { margin: 0; }
+a { color: #0b5cad; text-decoration: none; word-break: break-all; }
+strong { font-family: var(--sans); font-weight: 700; }
+
+/* 行内代码与代码块 */
+code { font: 8.8pt var(--mono); background: var(--code-bg); padding: 0 0.8mm; border-radius: 1mm; }
+pre { background: var(--code-bg); border: 1px solid #e1e5ea; border-radius: 1.5mm; padding: 2.5mm 3mm; margin: 2mm 0 3mm;
+  white-space: pre-wrap; word-break: break-all; break-inside: avoid; }
+pre code { background: none; padding: 0; font-size: 8.3pt; line-height: 1.5; }
+
+/* 表格 */
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font: 8.8pt/1.5 var(--serif); }
+thead { display: table-header-group; }
+th { font-family: var(--sans); font-weight: 700; background: var(--head-bg); color: var(--accent); text-align: left; }
+th, td { border: 0.6pt solid var(--rule); padding: 1.2mm 1.8mm; vertical-align: top; word-break: break-word; }
+tr { break-inside: avoid; }
+tbody tr:nth-child(even) td { background: #f8fafc; }
+td code, th code { font-size: 8pt; }
+th.nw, td.nw { white-space: nowrap; }
+
+/* 图 */
+figure { margin: 4mm 0 5mm; text-align: center; break-inside: avoid; }
+figcaption { font: 9pt var(--sans); color: var(--muted); margin-top: 2mm; }
+figure.photo img { max-width: 92%; max-height: 95mm; border: 0.6pt solid var(--rule); border-radius: 1.5mm; }
+figure.diagram .svg svg { max-width: 100% !important; height: auto; max-height: 215mm; }
+figure.diagram.tall .svg svg { max-height: 200mm; }
+figure.wide { page: wide; break-before: page; break-after: page; }
+figure.wide .svg svg { max-width: 100% !important; max-height: 160mm; height: auto; }

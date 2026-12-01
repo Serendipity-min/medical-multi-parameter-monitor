@@ -1,0 +1,346 @@
+{
+  "date": "2026-12-01",
+  "freeze_tag": "closeout/20261201",
+  "main_before": "bf9df580533671e8b5176d6544c0344de7578a19",
+  "note": "Every non-main branch is tagged archive/20261201/<branch> at the listed sha before deletion. Branches merged via the three closeout PRs are fully contained in main. not_imported lists files kept only in the archive tag (intermediate build/test scripts, superseded 2026-11-14 project plan).",
+  "branches": [
+    {
+      "branch": "claude/closeout-ai-wss-test-fix",
+      "sha": "7653427e0a267168469a33daea497da5d4620aed",
+      "last_commit": "2026-11-19",
+      "disposition": "already in main",
+      "archive_tag": "archive/20261201/claude/closeout-ai-wss-test-fix"
+    },
+    {
+      "branch": "claude/d-node-tpdo-loss",
+      "sha": "c963d218dc97ef3f0ca8ffd11a1b186b32da620e",
+      "last_commit": "2026-11-27",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/claude/d-node-tpdo-loss"
+    },
+    {
+      "branch": "claude/r130-broadcast-expiry",
+      "sha": "ca8d4d0a708876cf0910334c3bbc20fc2a6d59f3",
+      "last_commit": "2026-11-30",
+      "disposition": "merged into main via claude/r130-broadcast-expiry",
+      "archive_tag": "archive/20261201/claude/r130-broadcast-expiry"
+    },
+    {
+      "branch": "claude/r133-screen-beijing-time",
+      "sha": "235916efc07b91368fb942a894805e945704333d",
+      "last_commit": "2026-11-30",
+      "disposition": "merged into main via claude/r133-screen-beijing-time",
+      "archive_tag": "archive/20261201/claude/r133-screen-beijing-time"
+    },
+    {
+      "branch": "claude/r99-r98-offline-test",
+      "sha": "9acca4269c37c308a2bd85835ee8829551b5e3a1",
+      "last_commit": "2026-11-30",
+      "disposition": "merged into main via claude/r99-r98-offline-test",
+      "archive_tag": "archive/20261201/claude/r99-r98-offline-test"
+    },
+    {
+      "branch": "codex/r100-rr-truth",
+      "sha": "3bcb707c8545de7a4aee9bccc9eddd68bb82ca66",
+      "last_commit": "2026-11-19",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r100-rr-truth"
+    },
+    {
+      "branch": "codex/r104-b-mainline-build",
+      "sha": "161c312b5c8fa8e99f08bb9b782cae7d7cd56c39",
+      "last_commit": "2026-11-20",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r104-b-mainline-build"
+    },
+    {
+      "branch": "codex/r106-sim-color",
+      "sha": "691025fb9d28e9c5077ead395c8f19caac969313",
+      "last_commit": "2026-11-20",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r106-sim-color"
+    },
+    {
+      "branch": "codex/r108-human-color",
+      "sha": "73915ba01eb7668438c59000e960ea24f6dae955",
+      "last_commit": "2026-11-20",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r108-human-color"
+    },
+    {
+      "branch": "codex/r110-human-full",
+      "sha": "55b3593ae802d3e8a2efb19d12422c0fbf11e7be",
+      "last_commit": "2026-11-20",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r110-human-full"
+    },
+    {
+      "branch": "codex/r112-human-supine",
+      "sha": "9af04ce5d5f4f599b692e5f066080792ba642c93",
+      "last_commit": "2026-11-23",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r112-human-supine"
+    },
+    {
+      "branch": "codex/r116-human-a",
+      "sha": "f8ab6c6637fd183351b244d2562e3a15ec0e4bc7",
+      "last_commit": "2026-11-23",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r116-human-a"
+    },
+    {
+      "branch": "codex/r119-human-a-arm",
+      "sha": "66a66ffa369501b7021c88b8931263fffd8a05e0",
+      "last_commit": "2026-11-23",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r119-human-a-arm"
+    },
+    {
+      "branch": "codex/r123-b-r1",
+      "sha": "872d5a4f841a729d7b42c94e7156de62c1242945",
+      "last_commit": "2026-11-24",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r123-b-r1"
+    },
+    {
+      "branch": "codex/r125-b-r1-fix",
+      "sha": "550269757b38430772c54186216c73b8859719c3",
+      "last_commit": "2026-11-27",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r125-b-r1-fix"
+    },
+    {
+      "branch": "codex/r127-l1",
+      "sha": "1f36218a66ec90d01c3bf1b6fa0e62becfaa92a5",
+      "last_commit": "2026-11-27",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r127-l1"
+    },
+    {
+      "branch": "codex/r129-field-plan",
+      "sha": "cfa5b40904045ff531b414a332e077a5afbef700",
+      "last_commit": "2026-11-29",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r129-field-plan"
+    },
+    {
+      "branch": "codex/r129-temp-triage",
+      "sha": "f5f0ea1c36c46a3e28ab597c7e9c94ad0e75c525",
+      "last_commit": "2026-11-30",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r129-temp-triage"
+    },
+    {
+      "branch": "codex/r129-vendor-offline",
+      "sha": "b420b72c0102cb7397d827c67af19eb7fbd9bd77",
+      "last_commit": "2026-11-29",
+      "disposition": "merged into main via claude/r99-r98-offline-test",
+      "archive_tag": "archive/20261201/codex/r129-vendor-offline"
+    },
+    {
+      "branch": "codex/r130-backend-deploy",
+      "sha": "8b520c3989bfd52f5e6e651dd6ace3fc6f5f4895",
+      "last_commit": "2026-11-30",
+      "disposition": "merged into main via claude/r130-broadcast-expiry",
+      "archive_tag": "archive/20261201/codex/r130-backend-deploy"
+    },
+    {
+      "branch": "codex/r131-broadcast-now-deploy",
+      "sha": "070f5ce57bb89a8c765b7cfc8be84c4c4b90425c",
+      "last_commit": "2026-11-30",
+      "disposition": "merged into main via claude/r130-broadcast-expiry",
+      "archive_tag": "archive/20261201/codex/r131-broadcast-now-deploy"
+    },
+    {
+      "branch": "codex/r132-broadcast-audit-deploy",
+      "sha": "9780e1f731549b912fe7492d611c2c0a7792a15a",
+      "last_commit": "2026-11-30",
+      "disposition": "merged into main via claude/r130-broadcast-expiry",
+      "archive_tag": "archive/20261201/codex/r132-broadcast-audit-deploy"
+    },
+    {
+      "branch": "codex/r133-screen-time",
+      "sha": "835a2b55b2aacb345b3b9b0eaddc2735cdd949f2",
+      "last_commit": "2026-11-30",
+      "disposition": "merged into main via claude/r133-screen-beijing-time",
+      "archive_tag": "archive/20261201/codex/r133-screen-time"
+    },
+    {
+      "branch": "codex/r134-web-beijing-time",
+      "sha": "547c01c4fb4daf8d28a337fe1b88b415b9382fe6",
+      "last_commit": "2026-11-30",
+      "disposition": "merged into main via claude/r130-broadcast-expiry",
+      "archive_tag": "archive/20261201/codex/r134-web-beijing-time"
+    },
+    {
+      "branch": "codex/r66-closeout-redeploy",
+      "sha": "9e46aab00c49e548f1a1d26828e161bb87679a25",
+      "last_commit": "2026-11-13",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r66-closeout-redeploy"
+    },
+    {
+      "branch": "codex/r68-gt246-smoke",
+      "sha": "49f0acdf160f6c2e3c04166710dd6057c317c456",
+      "last_commit": "2026-11-14",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r68-gt246-smoke"
+    },
+    {
+      "branch": "codex/r70-c-boot-diag",
+      "sha": "877391fba4d9f2d2d7f220d39b104337a1b01079",
+      "last_commit": "2026-11-14",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r70-c-boot-diag"
+    },
+    {
+      "branch": "codex/r72-gt246-accept",
+      "sha": "64e5e13f7f93bb98d962934601231893945c0cb7",
+      "last_commit": "2026-11-17",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r72-gt246-accept"
+    },
+    {
+      "branch": "codex/r78-b-diag-reason",
+      "sha": "7b320d74f210231d9da9d4de01936aac0472bbe4",
+      "last_commit": "2026-11-18",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r78-b-diag-reason",
+      "not_imported": [
+        "node-b/tests/test_build_b4_diag_reason.py",
+        "node-b/tools/build_b4_arm.py",
+        "node-b/tools/r78_b_diag_install.py"
+      ]
+    },
+    {
+      "branch": "codex/r79-b-home-diag",
+      "sha": "427b093586320c860616c98c4aa6add6354d476e",
+      "last_commit": "2026-11-18",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r79-b-home-diag",
+      "not_imported": [
+        "node-b/tests/test_build_b4_diag_reason.py",
+        "node-b/tools/build_b4_arm.py",
+        "node-b/tools/r78_b_diag_install.py",
+        "node-b/tools/r80_b_home_diag_install.py"
+      ]
+    },
+    {
+      "branch": "codex/r83-b-c1",
+      "sha": "cfd6b315c45df5d62e0474ab322956d5a12018fe",
+      "last_commit": "2026-11-18",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r83-b-c1",
+      "not_imported": [
+        "node-b/firmware/biov2/tests/run_host.py",
+        "node-b/tests/test_build_b4_diag_reason.py",
+        "node-b/tests/test_r83_mqtt_readonly_capture.py",
+        "node-b/tools/build_b4_arm.py",
+        "node-b/tools/r83_b_c1_install.py",
+        "node-b/tools/r83_mqtt_readonly_capture.py"
+      ]
+    },
+    {
+      "branch": "codex/r85-electrode-triage",
+      "sha": "ae87a5c1c5a526a43b8bff57bfdfb18b547e428a",
+      "last_commit": "2026-11-18",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r85-electrode-triage",
+      "not_imported": [
+        "node-b/tests/test_r85_mqtt_readonly_capture.py",
+        "node-b/tools/r85_mqtt_readonly_capture.py"
+      ]
+    },
+    {
+      "branch": "codex/r87-p2-chest",
+      "sha": "e027e51558e6534f46a47076bb36dd093663ef4b",
+      "last_commit": "2026-11-18",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r87-p2-chest"
+    },
+    {
+      "branch": "codex/r89-b-c2",
+      "sha": "23ce6c9143dc85e4e64d506c492429c9d4134954",
+      "last_commit": "2026-11-18",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r89-b-c2",
+      "not_imported": [
+        "node-b/firmware/biov2/tests/run_host.py",
+        "node-b/tests/test_build_b4_diag_reason.py",
+        "node-b/tests/test_r85_mqtt_readonly_capture.py",
+        "node-b/tools/build_b4_arm.py",
+        "node-b/tools/r85_mqtt_readonly_capture.py",
+        "node-b/tools/r89_b_c2_install.py"
+      ]
+    },
+    {
+      "branch": "codex/r91-p2-retest",
+      "sha": "4a1bcf97aa0123a4c9a4ab0c83711f49c2ca5233",
+      "last_commit": "2026-11-19",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r91-p2-retest"
+    },
+    {
+      "branch": "codex/r92-sim-selftest",
+      "sha": "e1e1255a3ed660505736ae3deac24dd3bbf09332",
+      "last_commit": "2026-11-19",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r92-sim-selftest"
+    },
+    {
+      "branch": "codex/r94-p2-retest2",
+      "sha": "a49476628b769a894434b29695ff5fcad7e78ad3",
+      "last_commit": "2026-11-19",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/codex/r94-p2-retest2"
+    },
+    {
+      "branch": "dependabot/npm_and_yarn/cloud/web/vite-8.3.8",
+      "sha": "f15cd107e1aa21ee610a48960f7a818a877779b6",
+      "last_commit": "2026-11-15",
+      "disposition": "dependency bump PR closed unmerged (freeze)",
+      "archive_tag": "archive/20261201/dependabot/npm_and_yarn/cloud/web/vite-8.3.8"
+    },
+    {
+      "branch": "dependabot/pip/cloud/backend/fastapi-0.165.0",
+      "sha": "003dc52ee74b6e8dfe0cb47cdff6a6eacae0bbaa",
+      "last_commit": "2026-11-22",
+      "disposition": "dependency bump PR closed unmerged (freeze)",
+      "archive_tag": "archive/20261201/dependabot/pip/cloud/backend/fastapi-0.165.0"
+    },
+    {
+      "branch": "dependabot/pip/cloud/backend/pydantic-2.14.4",
+      "sha": "c14318fc443d10dbbf4503e8c3423e5b48d776f5",
+      "last_commit": "2026-11-29",
+      "disposition": "dependency bump PR closed unmerged (freeze)",
+      "archive_tag": "archive/20261201/dependabot/pip/cloud/backend/pydantic-2.14.4"
+    },
+    {
+      "branch": "dependabot/pip/cloud/backend/uvicorn-0.54.0",
+      "sha": "c8ea9b2e9a25e743d4e8956196f424d9213e2528",
+      "last_commit": "2026-11-15",
+      "disposition": "dependency bump PR closed unmerged (freeze)",
+      "archive_tag": "archive/20261201/dependabot/pip/cloud/backend/uvicorn-0.54.0"
+    },
+    {
+      "branch": "docs/project-plan-gcan-gt-246",
+      "sha": "ad05d10e815a9d8351753bc21e84ac6d4c9ea43c",
+      "last_commit": "2026-11-14",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/docs/project-plan-gcan-gt-246",
+      "not_imported": [
+        "01-ISSUES-AND-ENGINEERING-REVIEW.md",
+        "PROJECT-PLAN.md",
+        "diagrams/01-system-architecture.png",
+        "diagrams/02-end-to-end-links.png"
+      ]
+    },
+    {
+      "branch": "gpt/ecg-rr-research-plan-20261119",
+      "sha": "112138431b4e632e0d182bc2656c88836e6ad7f6",
+      "last_commit": "2026-11-19",
+      "disposition": "documents imported into main; branch archived",
+      "archive_tag": "archive/20261201/gpt/ecg-rr-research-plan-20261119"
+    }
+  ]
+}

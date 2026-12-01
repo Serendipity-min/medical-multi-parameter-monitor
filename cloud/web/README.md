@@ -85,7 +85,15 @@ cloud/web/src/
 
 ---
 
-## 5. 相关设计与验收文档
+## 5. 当前状态（2026-11-30 冻结）
+
+- 生产页面 `web-20261130-02`，代码已合入 main。
+- 页面时间按北京时间显示（`src/model/beijingTime.ts`，`Asia/Shanghai`）；CSV 导出仍为 ISO UTC。
+- “立即播报”软键经监护 WebSocket 发送 `{"action":"broadcast_now","token":…}`，结果由 `command_result` 返回；后端需配置 `MONITOR_CONTROL_TOKEN`，否则功能关闭。
+- 测试：`npm test` 31/31（含 `TZ=America/Chicago`）。
+- 最终文档：[项目书](../../docs/project-book/五板多参数监护仪项目书.md)、[维护手册](../../docs/handbook/README.md)、[验收报告](../../docs/acceptance/ACCEPTANCE-REPORT.md)。
+
+## 6. 相关设计与验收文档（阶段历史）
 
 - 临床监护仪参考分析：[01_临床监护仪UI参考与设计规律分析.md](../../doc/P/03_第三阶段_UI重构/设计/01_临床监护仪UI参考与设计规律分析.md)
 - UI 线框与布局规范：[02_UI线框与布局规范.md](../../doc/P/03_第三阶段_UI重构/设计/02_UI线框与布局规范.md)

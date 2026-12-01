@@ -1,0 +1,83 @@
+{
+  "scope": "OFFLINE_BUILD_ONLY_NO_DEVICE",
+  "utc": "20261129T122650Z",
+  "gcc": "arm-none-eabi-gcc.exe (Arm GNU Toolchain 14.2.Rel1 (Build arm-14.52)) 14.2.1 20241119",
+  "sources": {
+    "node-b\\vendor-port\\src\\ADS1292.c": "c37c9f1ac456502039f96136623f714a63e45a64e9a75e1ba0d46f1955529379",
+    "node-b\\vendor-port\\src\\ADS1292.h": "5d2800425bf55ad0fcdc8a31424b911f58aa0d0b6622604ab5ec15fbac997761",
+    "node-b\\vendor-port\\src\\Delay.c": "d65fce03283c914909f9f2d26de3f98d195371a4f5d31a6f9abb961915059f3a",
+    "node-b\\vendor-port\\src\\Delay.h": "8f474c5c3fe355cfe848efb577c6ae6b06196530eae6e0fa98b9e8e4de800dba",
+    "node-b\\vendor-port\\src\\EXTInterrupt.c": "c21571a026abdc0ddc5c283df5cd5677f0aced78384ac5f79a5e6bb4d02e631f",
+    "node-b\\vendor-port\\src\\EXTInterrupt.h": "28b658352d2cdd82d2bffec133a698579ab9292b73603d647a1bc510d6b0878e",
+    "node-b\\vendor-port\\src\\LED.c": "b6671e8702b6b1c664d85d5fe4273cc16afe6f64c9ea4e15a6454e83428023a4",
+    "node-b\\vendor-port\\src\\LED.h": "fb9278736b306b93e420a785f6cfbfe0167fe32e9cff55856cf3f0ba6546dec0",
+    "node-b\\vendor-port\\src\\lze_lcd.h": "f27811996c9d05d31eccc7d76a94e8861e1e7226d51364d71751192051ae2ad7",
+    "node-b\\vendor-port\\src\\main.c": "579d2c98bad21d884a245ccf1ebf02b16b226ce84f9a680bacae571c5b890f14",
+    "node-b\\vendor-port\\src\\PeripheralInit.c": "da2efce35bed1382a34126d72b697b68bbb0bc4a203b7b811c1e1d116b50fae7",
+    "node-b\\vendor-port\\src\\PeripheralInit.h": "5056b53a8079f0ce612a7bfffc82a60d4a8b3f520b016008ce3c21e10797835e",
+    "node-b\\vendor-port\\src\\spi.c": "9e5151110e39aa2e09ec2a4c1f3b654574f20511fb8aaca9bb3e8fcbe8d5b150",
+    "node-b\\vendor-port\\src\\spi.h": "74e82c1922b3a146053f3492140801f49aa11d9b9ecdba5ee94e0e9806f2c34f",
+    "node-b\\vendor-port\\src\\stm32f4xx_it.c": "b010f45355998c4e124c29a87e19b0a385ec29ad6c69571df82b6ff6e6c803c8",
+    "node-b\\vendor-port\\src\\stm32f4xx_it.h": "7e36c27ff01b425fbdea860ff91398b878e0eeaa56332f1b269d932be6b26174",
+    "node-b\\vendor-port\\src\\usart.c": "cdccca164dbc989c756df78155347f95429de2d7eddcb7346549dd3164fdb2f6",
+    "node-b\\vendor-port\\src\\usart.h": "0ef01ab5b1ab4d829c5c50dc501fd0d52c51e86ef9a31f45022ce3451a915f06",
+    "node-b\\vendor-port\\f407_48k.ld": "833794a10f6a71ff169d85bf0410aa10819745d6c4d9c0709a2ee84e1aeec247",
+    "node-b\\vendor-port\\build.py": "2538e30ea41183cd51976f062d1d8bfb99302cd7b9921855690d60627f0122ac"
+  },
+  "board_files": {
+    "node-b\\firmware\\biov2\\实验固件\\USER\\stm32f4xx.h": "f646cccb5b0bbc917be824fff049167a83956169b0e114acdb8c0484985dc26c",
+    "node-b\\firmware\\biov2\\实验固件\\USER\\system_stm32f4xx.c": "b530011f741dfeae02f182a08ea11bfc670d42795c9dec0d98a70041cdcaf54a",
+    "node-b\\firmware\\biov2\\实验固件\\USER\\stm32f4xx_conf.h": "1de02ba948488f61e50a0d217390ec90c0459ed63944acb9854426904469152b"
+  },
+  "port_diff_sha256": "f8a166d10fd70dcd3ede8b983ab2a0cc446778d080f72697b699359b8b24c2d4",
+  "base_commit": "59944b5abd8f80ac0a5673d27bee75e6ba836c40",
+  "full_manifest_sha256": "e0d93c3ad306e44dc9e141b678dff11eff094214ebf5d69a1b3c271eaea5cef3",
+  "variants": [
+    {
+      "variant": "v0",
+      "bin_bytes": 23492,
+      "bin_sha256": "4e8b48ccb2bd0ec595e644234b63f4c3a2011e999aaeddf9372e9ec5b39034fa",
+      "initial_sp": "0x20020000",
+      "reset_vector": "0x80026c5",
+      "flags": [],
+      "checks": {
+        "size_ok": true,
+        "stack_in_ram": true,
+        "reset_in_image": true
+      }
+    },
+    {
+      "variant": "v1",
+      "bin_bytes": 23604,
+      "bin_sha256": "9c4050c822ac3a8f2567750078ec08b684d9f2cb692aceb9ea861ec613b18e06",
+      "initial_sp": "0x20020000",
+      "reset_vector": "0x800271d",
+      "flags": [
+        "-DMMPM_RAW_TAP=1",
+        "-DMMPM_UART_BAUD=230400"
+      ],
+      "checks": {
+        "size_ok": true,
+        "stack_in_ram": true,
+        "reset_in_image": true
+      }
+    },
+    {
+      "variant": "v1s",
+      "bin_bytes": 23604,
+      "bin_sha256": "fb8e7af2bc54b39747da4bf2f154fdd942653d16c4bcf598553c7034681deceb",
+      "initial_sp": "0x20020000",
+      "reset_vector": "0x800271d",
+      "flags": [
+        "-DMMPM_RAW_TAP=1",
+        "-DMMPM_UART_BAUD=230400",
+        "-DMMPM_SPI_PRESCALER=SPI_BaudRatePrescaler_128"
+      ],
+      "checks": {
+        "size_ok": true,
+        "stack_in_ram": true,
+        "reset_in_image": true
+      }
+    }
+  ]
+}

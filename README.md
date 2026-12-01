@@ -1,81 +1,109 @@
-# 多参数监护系统样机
+# 五板多参数监护仪（工程样机）
 
-五块 STM32F407 开发板完成多源采集、双 CANopen 汇聚、MQTT/TLS 上云、网页监护和板载语音提示。当前统一入口为 `main`；完整历史与失败记录保留在 Git 和归档标签中。
+基于五块 STM32F407 开发板的多参数生理监护系统：本地采集与显示，CANopen 板间组网，网关经 MQTT/TLS 上云，网页实时监护，并在网关喇叭上做语音播报。
 
-## 结项入口
+**状态：2026-11-30 收尾冻结。** 本阶段验收已于 2026-11-27 通过（附负责人已接受的限制），之后完成的屏幕与云端改进均已上线并复核通过。工程样机，**非临床用途**。
 
-- [问题复盘、已修复问题与答辩/面试技术难点](docs/closeout/01-ISSUES-AND-ENGINEERING-REVIEW.md)
-- [技术栈、五板结构与数据流程图](docs/closeout/02-ARCHITECTURE-AND-STACK.md)
-- [清理前 41 个分支的提交与恢复标签](docs/closeout/BRANCH-INVENTORY.json)
-- [本轮离线验证记录](docs/closeout/VALIDATION.json)
+## 从这里开始
 
-结项审查日期：**2026-11-12（America/Chicago）**。本次仓库合并与源码修正不等于重新烧录设备或重新部署服务器；现场基线和本轮修改的区别见两份报告。
+| 文档 | 用途 |
+|---|---|
+| [项目书（PDF）](docs/project-book/五板多参数监护仪项目书.pdf) · [Markdown](docs/project-book/五板多参数监护仪项目书.md) | 对外介绍：需求、硬件、软件、问题与解决、操作规程、物料与验收汇总 |
+| [维护手册](docs/handbook/README.md) | 13 篇，按任务查：接线、各节点、心电算法、CANopen、网关、云端、构建烧录、测试验收、问题档案 |
+| [验收报告](docs/acceptance/ACCEPTANCE-REPORT.md) | 合同逐条结论、已接受的限制、冻结镜像身份 |
+| [收尾复盘](node-b/docs/PI-REVIEW/R135-RETROSPECTIVE-20261130.md) | 最后一轮（R130–R134）的问题、原因、遗留和冻结版本 |
+| [AGENTS.md](AGENTS.md) | 在本仓库工作的规则：授权边界、停止条件、证据要求 |
 
-## 当前五板分工
+## 系统组成
 
-| 板卡 | 职责 | 数据与接口 |
-| --- | --- | --- |
-| A | 血氧、脉率、PPG | 血氧模块串口 → CANopen |
-| B | ECG/HR、RESP/RR | ADS1292 采集、BIO_V2 算法 → CANopen |
-| D | 物表温度 | GY641 红外温度 → CANopen |
-| E | 无创血压 | NIBP 模块；由现场人员操作测量 → CANopen |
-| C | 网关与喇叭 | 双 CAN 汇聚 → ESP8266 → 云端；接收 MPB1 播报并驱动 TTS |
+| 节点 | CANopen 节点号 | 职责 | 主要外设 |
+|---|---|---|---|
+| 血氧节点（A） | 1 | SpO₂、脉率、PPG | AFE4490 血氧模块（UART 57600）、本地屏 |
+| 心电呼吸节点（B） | 2 | ECG/HR、阻抗呼吸 RESP/RR | ADS1292R（SPI，250 SPS）、本地屏 |
+| 网关（C） | 3 | 双段 CAN 汇聚、授时、MQTT 上云、断网保留、语音播报 | ESP-01S（TLS 透传）、TW-TTS + 喇叭 |
+| 体温节点（D） | 4 | 物体表面温度 | GY-614 红外测温（UART 9600，只收）、本地屏 |
+| 血压节点（E） | 5 | 无创血压 | HKB-08B+ 血压模块（UART 115200）、本地屏 |
+
+括号里的字母是仓库目录和内部文档使用的代号（`node-a/` … `node-e/`，网关代码在 `gateway/`）。
 
 ```mermaid
 flowchart TB
-  subgraph bus1[CAN 总线一]
-    A[A 血氧与PPG]
-    E[E 血压]
+  subgraph seg1["CAN 段一"]
+    A["血氧节点 A"]
+    E["血压节点 E"]
   end
-  subgraph bus2[CAN 总线二]
-    B[B ECG与RESP]
-    D[D 物表温度]
+  subgraph seg2["CAN 段二"]
+    B["心电呼吸节点 B"]
+    D["体温节点 D"]
   end
-  A --> C[C 双CAN网关]
-  E --> C
-  B --> C
-  D --> C
-  C -->|MQTT经ESP TLS| Cloud[云端Broker与后端]
-  Cloud -->|WSS| Web[网页监护与规则提示]
-  Cloud -->|MQTT MPB1| C
-  C --> TTS[TTS模块与喇叭]
+  seg1 --> GT["GCAN GT-246-4 网桥<br/>拆为四个约 60 Ω 子段"]
+  seg2 --> GT
+  GT --> C["网关 C<br/>双 CAN 汇聚 · SNTP 授时"]
+  C -->|"ESP-01S · MQTT 3.1.1 / TLS"| Broker["Mosquitto Broker"]
+  Broker --> BE["后端 FastAPI<br/>校验 · 快照 · 播报规则"]
+  BE -->|"WSS 快照 100 ms"| Web["网页监护<br/>波形 · 数值 · 立即播报"]
+  BE -->|"MPB1 语音帧"| Broker
+  Broker --> C
+  C --> TTS["TW-TTS + 喇叭"]
 ```
 
-## 正式实现与适用边界
+**技术栈：**
+- **固件：** C、裸机协作循环、CANopenNode v4.0、coreMQTT（MQTT 3.1.1）。网关用 8 MHz HSE、无 PLL；采集节点 168 MHz。
+- **云端：** Mosquitto、Python / FastAPI、Nginx / systemd。
+- **网页：** TypeScript、Vite、Canvas 2D。
+- **时间：** 网关 SNTP 授时，用 CANopen TIME 下发 UTC；四块本地屏和网页统一显示北京时间。
 
-固件采用 **C、裸机协作循环、CANopenNode、coreMQTT v2.3.1 / MQTT 3.1.1**。ESP8266 使用 115200 波特率 TLS 透传；正式 C 的时钟为 HSE 8 MHz、无 PLL。云端为 **Mosquitto、Python/FastAPI、云侧 Paho MQTT、Nginx/systemd**；网页为 **TypeScript、Vite、Canvas**，当前三个顶层页面为总览、趋势和问答。
+## 冻结版本（2026-11-30）
 
-当前 WP-AZ 镜像启用 TTS 下行，**未启用 FreeRTOS 和麦克风上行**。网页读数问答与自动播报采用确定性规则；早期 INMP441 → ASR → 模型 → TTS 台架成果单独保留，不能等同于五板正式功能。
+| 组成 | 版本 |
+|---|---|
+| 血氧节点 | 应用 `20c707c0…`（34,688 B） |
+| 心电呼吸节点 | K6 `624f6a86…`（44,776 B） |
+| 网关 | WP-AZ（code `9d190246…`），未变 |
+| 体温节点 | 应用 `71bc94a1…`（25,144 B） |
+| 血压节点 | 应用 `c921b50a…`（29,808 B） |
+| 云端后端 | release `r132-3b72132` |
+| 网页 | `web-20261130-02` |
 
-样机传输与播报已有现场通过记录，但 SpO₂ 数值合理性仍未通过；GY641 输出为未经体温标定的物表温度；真人 ECG HR、同窗 HR/RR、2 h/24 h 长测及 CAN 物理裕量仍有未完成项。断网保留为有限 RAM 内的标量回放，波形尽力、掉电不保留。完整证据与状态见结项报告。
+完整哈希、写后整片 SHA 和回退点见验收报告 §5。代码冻结标签：`closeout/20261201`。
 
 ## 开发与验证
 
-先读 [AGENTS.md](AGENTS.md)。普通本地主机测试不操作硬件，不访问正式端点。CI 使用 Python 3.12、Node.js 22；固件历史位级复现使用 Arm GNU 14.2.1，主机测试不等于 ARM 镜像或实板验收。
+先读 [AGENTS.md](AGENTS.md)。主机测试不操作硬件、不访问正式端点。主机测试通过不等于 ARM 镜像或实板通过。
 
 ```bash
+# 云端后端（项目 venv）
 python -m pip install -r cloud/backend/requirements-dev.txt -c cloud/backend/requirements.lock
-python -m pytest cloud/backend/tests -q
-MPM_NODE_PROFILE=five python -m pytest cloud/backend/tests/test_five_node.py cloud/backend/tests/test_broadcast.py -q
-python gateway/microphone/test_unified.py
-cd cloud/web
-npm ci --no-audit --no-fund
-npm test
-npm run build
+MONITOR_TESTING=1 python -m pytest cloud/backend/tests -q
+MONITOR_TESTING=1 MPM_NODE_PROFILE=five python -m pytest cloud/backend/tests/test_five_node.py cloud/backend/tests/test_broadcast.py -q
+
+# 网页
+cd cloud/web && npm ci --no-audit --no-fund && npm test && npm run build
 ```
 
-正式问答服务的源码现支持显式 `P6_GATEWAY_IDS=GW-C-001`；默认仍为隔离网关 `GW-B5-001`。本轮仅完成代码与离线回归，正式配置、部署与线上验收应按架构文档另行执行。凭据、私有网络配置及真人原始记录不进入仓库。
+- **固件构建：** 位级复现用 Arm GNU 14.2.1；A、B、D、E 的正式镜像用 Keil ARMCC 5.06（Windows）。各板的构建和烧录流程见手册 07。
+- **烧录：** Flash 烧录、配置区写入、回滚，每一项都需要负责人单独放行。
+- **不进入仓库的内容：** 凭据、私有网络配置、硬件 UID、真人原始记录。
 
-## 目录导航
+## 目录
 
 | 目录 | 内容 |
-| --- | --- |
-| `gateway/dual_can/`、`gateway/microphone/` | C 的实际构建入口、统一循环、透传、保留环与 TTS；目录名包含历史音频代码，不表示正式启用麦克风 |
-| `gateway/canopen/`、`gateway/mqtt/`、`gateway/third_party/` | CANopen、MQTT、协议适配与固定第三方源 |
-| `node-a/`、`node-b/`、`node-d/`、`node-e/` | 采集节点源码、单模块拆分构建和板级工具 |
-| `cloud/backend/`、`cloud/web/`、`cloud/ai/` | 云端监护、V2 网页、问答与历史语音实现 |
-| `node-b/docs/PI-REVIEW/` | Codex 执行回执与 Claude R1–R65 复核原件 |
-| `docs/closeout/` | 本轮统一审查、架构与仓库治理记录 |
-| `doc/`、其他 `*/docs/` 和 `*/evidence/` | 阶段合同、原始失败与历史验收，不按“旧”直接删除 |
+|---|---|
+| `node-a/`、`node-b/`、`node-d/`、`node-e/` | 采集节点源码与板级工具；`node-b/docs/PI-REVIEW/` 是各轮测试卡、执行回执与复核原件 |
+| `gateway/` | 网关：双 CAN、CANopen、MQTT、透传、断网保留、语音下行 |
+| `cloud/` | Broker 配置、后端、网页、WebAI |
+| `docs/project-book/` | 项目书（最终版 PDF/Markdown 及构建脚本；分篇草稿留档） |
+| `docs/handbook/` | 维护手册 |
+| `docs/acceptance/` | 验收报告 |
+| `docs/hardware/` | GCAN GT-246-4 网桥用户手册 |
+| `docs/issues/` | 未关闭问题（体温节点 TPDO 缺帧） |
+| `docs/closeout/` | 2026-11-12 第一次收尾的记录（已被手册和项目书取代）与分支清单 |
+| `doc/` | 早期合同与设计文档（历史） |
 
-旧文档中的阶段计划和已删除分支名称只用于追溯。恢复历史版本请按 `BRANCH-INVENTORY.json` 中的 `archive_tag` 或固定提交创建新分支；不要用旧镜像覆盖当前现场基线。
+## 分支与标签
+
+- `main` 是唯一的长期分支。
+- 历史分支在删除前都打了归档标签：
+  - `archive/20261112/*`：第一次收尾；
+  - `archive/20261201/*`：本次收尾，清单见 [docs/closeout/BRANCH-INVENTORY-20261201.json](docs/closeout/BRANCH-INVENTORY-20261201.json)。
+- 恢复旧版本时，从对应标签新建分支，不要用旧镜像覆盖现场基线。

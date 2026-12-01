@@ -1,0 +1,1368 @@
+--- vendor/ADS1292.c
++++ port/ADS1292.c
+@@ -34,7 +34,8 @@
+   GPIO_InitTypeDef GPIO_InitStructure;
+ 
+   // 使能IO口时钟
+-  RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);
++  // [移植] F4 的 GPIO 挂在 AHB1；START 改到 PG15，另开 GPIOG 时钟
++  RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOA | RCC_AHB1Periph_GPIOG, ENABLE);
+ 
+ 	// ADS1292_DRDY -> PA3
+ //	GPIO_InitStructure.GPIO_Pin   = GPIO_Pin_3;					// 配置ADS1292_DRDY
+@@ -45,10 +46,15 @@
+ 	// ADS1292_PWDN  -> PA0
+ 	// ADS1292_START -> PA1
+   // ADS1292_CS  	 -> PA2
+-  GPIO_InitStructure.GPIO_Pin   = GPIO_Pin_0 | GPIO_Pin_1 | GPIO_Pin_2;
++  // [移植] PA1 不再驱动（保持复位后的输入态），START 由 PG15 输出；F4 推挽输出写法为 OUT + PP，无上下拉
++  GPIO_InitStructure.GPIO_Pin   = GPIO_Pin_0 | GPIO_Pin_2;
+   GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;		// 高速
+-  GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_Out_PP;		// 推挽输出
++  GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_OUT;		// 推挽输出
++  GPIO_InitStructure.GPIO_OType = GPIO_OType_PP;
++  GPIO_InitStructure.GPIO_PuPd  = GPIO_PuPd_NOPULL;
+   GPIO_Init(GPIOA, &GPIO_InitStructure);							// 初始化
++  GPIO_InitStructure.GPIO_Pin   = GPIO_Pin_15;
++  GPIO_Init(GPIOG, &GPIO_InitStructure);
+ }
+ 
+ //-----------------------------------------------------------------
+--- vendor/ADS1292.h
++++ port/ADS1292.h
+@@ -12,15 +12,16 @@
+ //-----------------------------------------------------------------
+ #ifndef __ADS1292_H
+ #define __ADS1292_H
+-#include <stm32f10x.h>
++#include <stm32f4xx.h>
+ 
+ //-----------------------------------------------------------------
+ // 位操作
+ //-----------------------------------------------------------------
+ #define PWDN_L      GPIO_ResetBits(GPIOA, GPIO_Pin_0)
+ #define PWDN_H     	GPIO_SetBits(GPIOA, GPIO_Pin_0)
+-#define START_L     GPIO_ResetBits(GPIOA, GPIO_Pin_1)
+-#define START_H     GPIO_SetBits(GPIOA, GPIO_Pin_1)
++// [移植] START：PA1 → PG15。本板 PA1 接以太网 PHY 的参考时钟，模块 START 线实接 PG15（09 P-02）
++#define START_L     GPIO_ResetBits(GPIOG, GPIO_Pin_15)
++#define START_H     GPIO_SetBits(GPIOG, GPIO_Pin_15)
+ #define CS_L      	GPIO_ResetBits(GPIOA, GPIO_Pin_2)
+ #define CS_H     		GPIO_SetBits(GPIOA, GPIO_Pin_2)
+ 
+--- vendor/Delay.c
++++ port/Delay.c
+@@ -24,385 +24,53 @@
+ //-----------------------------------------------------------------
+ // 头文件包含
+ //-----------------------------------------------------------------
+-#include "stm32f10x.h"
++#include "stm32f4xx.h"
+ #include "Delay.h"
+ 
+ //-----------------------------------------------------------------
+-// 功能程序区
++// [移植] 厂家的延时是按 72 MHz、ARMCC -O0 实测调参的空循环；本板 168 MHz、GCC 编译，
++// 空循环既不准、在优化时还可能被整段删掉。这里改用 DWT 周期计数器，函数名与延时长度保持厂家原意。
+ //-----------------------------------------------------------------
+-//-----------------------------------------------------------------
+-// void TimingDelay_Decrement(void)
+-//-----------------------------------------------------------------
+-//
+-// 函数功能: 延时计数器递减函数
+-// 入口参数: 无
+-// 返回参数: 无
+-// 全局变量: 无
+-// 调用模块: 无
+-// 注意事项: 此函数被中断函数调用
+-//           时钟嘀嗒使用系统时钟源72MHz,
+-//
+-//-----------------------------------------------------------------
++static void dwt_cycles(uint32_t cycles)
++{
++  uint32_t start;
++  if ((DWT->CTRL & DWT_CTRL_CYCCNTENA_Msk) == 0)
++  {
++    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
++    DWT->CYCCNT = 0;
++    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
++  }
++  start = DWT->CYCCNT;
++  while ((uint32_t)(DWT->CYCCNT - start) < cycles)
++  {
++  }
++}
++
++static void dwt_us(uint32_t us, uint32_t n)
++{
++  // 按单位逐次等待，避免长延时时周期数溢出
++  while (n--)
++    dwt_cycles(us * (SystemCoreClock / 1000000u));
++}
++
+ void TimingDelay_Decrement(void)
+ {
+ }
+-//-----------------------------------------------------------------
+-// void Delay_ns (unsigned char t)
+-//-----------------------------------------------------------------
+-//
+-// 函数功能: 时基为ns的延时
+-// 入口参数: 无符号8bit整数
+-// 返回参数: 无
+-// 全局变量: 无
+-// 调用模块: 无
+-// 注意事项:
+-//
+-//测得延时如下：(SYSCLK=72MHz)
+-//                          延时个数    延时        误差
+-//        Delay_ns(1):       17       236ns        500ns
+-//        Delay_ns(2):       26       361ns        550ns
+-//        Delay_ns(10)                             1.625us
+-//
+-//-----------------------------------------------------------------
++
++// 厂家实测 Delay_ns(1) 约 236 ns；本函数未被调用，取每单位 125 ns
+ void Delay_ns(u8 t)
+ {
+-  do
+-  {
+-    ;
+-  } while (--t);
++  dwt_cycles((uint32_t)t * (SystemCoreClock / 8000000u));
+ }
+ 
+-//-----------------------------------------------------------------
+-// void Delay_1us (unsigned char t)
+-//-----------------------------------------------------------------
+-// 函数功能: 时基为1us的延时
+-// 入口参数: 无符号8bit整数
+-// 返回参数: 无
+-// 全局变量: 无
+-// 调用模块: 无
+-// 注意事项:  时钟周期：1/72mhz
+-//            目标1us:-->要72个时钟周期
+-//            -->要观察执行了Delay_1us函数前后的state差是否为72个周期
+-//            -->通过多次更改，使得误差越来越小
+-/*
+-//i=7,测得延时如下：(SYSCLK=72MHz) 
+-                        延时个数       延时          误差
+-    Delay_1us(1):           70        972ns         28ns
+-    Delay_1us(2):           131       1.819us       181ns
+-    Delay_1us(10):          619       8.5972us      1.4us
+-    Delay_1us(20):         1229       17.069us      2.9us
+-    Delay_1us(100):        6109       84.84us       15.16us
+-    
+-    i=4!!!          i=9        i=8
+-    1us：1us        1.98us!    1.88us
+-    5us:3,22us      5.6us      5.16us  
+-    10us:6us        10.86us    9.89us
+-    50us:28.22us    52.5us     47.6us
+-    100us:          104.6us    95.4us
+-    200us:          209us      189.5
+-    500us:          522us      478us
+-    结论:i=9,误差+4.6%，1us延时误差大
+-         i=8,误差-4.6%，1us延时误差大
+-*/
+-//-----------------------------------------------------------------
+-void Delay_1us(u8 t)
+-{
+-  u8 i = 0;
+-
+-  do
+-  {
+-    i = 8; // i=7,t=0.986us,误差14ns
+-    do
+-    {
+-    } while (--i);
+-  } while (--t);
+-}
+-
+-//-----------------------------------------------------------------
+-// void Delay_2us (u16 t)
+-//-----------------------------------------------------------------
+-//
+-// 函数功能: 时基为2us的延时
+-// 入口参数: 无符号8bit整数
+-// 返回参数: 无
+-// 全局变量: 无
+-// 调用模块: 无
+-// 注意事项:
+-/*
+-    i=14，实际比理论小3%
+-    i=15，实际比理论大3%
+-    i=14,  理论：实际      i=15, 实际       i=13
+-          2us    2.36us         2.5us      2.2
+-          4us    4.24us         4.5us      4us
+-          6us    6.2us          6.6us      5.8us
+-          8us    8.1us          8.6us      7.6us
+-          10us   10us           10.6us     9.4us
+-          20us   19.6us         20.8us     18.4us
+-          50us   49us           52us       45.2us
+-          100us  97us           103us      90us
+-          200us  192us          204us      180us
+-          400us  384us          408us      360us
+-          500us  480us          510us      448us
+-          1ms    950us          1.020ms    890us
+-*/
+-//-----------------------------------------------------------------
+-void Delay_2us(u16 t)
+-{
+-  u8 i = 0;
+-
+-  do
+-  {
+-    i = 15; // i=7,t=0.986us,误差14ns
+-    do
+-    {
+-    } while (--i);
+-  } while (--t);
+-}
+-
+-//-----------------------------------------------------------------
+-// void Delay_10us (u8 t)
+-//-----------------------------------------------------------------
+-//
+-// 函数功能: 时基为10us的延时
+-// 入口参数: 无符号8bit整数
+-// 返回参数: 无
+-// 全局变量: 无
+-// 调用模块: 无
+-// 注意事项:
+-/* 
+-//j=7,u=11,测得延时如下：(SYSCLK=72MHz) 
+-                        延时个数            延时        误差  实际
+-      Delay_10us(1):        731          10.153us    153ns   10.45
+-      Delay_10us(2):        1454         20.194us    194ns   20.5
+-      Delay_10us(10):       7238        100.527us    527ns   101.8
+-      Delay_10us(20):      14468        200.944us     944ns  201.4
+-      Delay_10us(100):     72338       1004.694us      4us   1.004ms
+-*/
+-//-----------------------------------------------------------------
+-void Delay_10us(u8 t)
+-{
+-  u16 i, j;
+-
+-  do
+-  {
+-    j = 7; // j=6,i=13,737,10.236us,误差236ns
+-    do
+-    { // j=7,i=11,731,10.152us,误差152ns
+-      i = 11;
+-      do
+-      {
+-      } while (--i);
+-    } while (--j);
+-  } while (--t);
+-}
+-
+-//-----------------------------------------------------------------
+-// void Delay_250us (u8 t)
+-//-----------------------------------------------------------------
+-//
+-// 函数功能: 时基为250us的延时
+-// 入口参数: 无符号8bit整数
+-// 返回参数: 无
+-// 全局变量: 无
+-// 调用模块: 无
+-// 注意事项:
+-/* 
+-//j=66,u=30,测得延时如下：(SYSCLK=72MHz) 
+-                            延时个数        延时        误差  实际
+-      Delay_250us(1):          18035     250.486us      486ns    251us
+-      Delay_250us(2):          36062     500.861us      861ns    501us
+-      Delay_250us(10):        180338       2.504ms      4us      2500us
+-      Delay_250us(20):        360698       5.009ms      9us      5.01ms
+-      Delay_250us(100):      1803428      25.047ms      47us     25.05ms
+-*/
+-//-----------------------------------------------------------------
+-void Delay_250us(u8 t)
+-{
+-  unsigned char i, j;
+-
+-  do
+-  {
+-    j = 66; // j=66,i=30, 18035,250.486us
+-    do
+-    {
+-      i = 30;
+-      do
+-      {
+-      } while (--i);
+-    } while (--j);
+-  } while (--t);
+-}
+-
+-//-----------------------------------------------------------------
+-// void Delay_882us (void)
+-//-----------------------------------------------------------------
+-//
+-// 函数功能: 延时882us
+-// 入口参数: 无
+-// 返回参数: 无
+-// 全局变量: 无
+-// 调用模块: 无
+-// 注意事项: 延时时间为880us,误差为2us,实际测试：882us，误差0
+-//-----------------------------------------------------------------
+-void Delay_882us(void)
+-{
+-  u16 i, j;
+-  j = 101; // j=101,i=88,63431,880.986us
+-  do
+-  {
+-    i = 88;
+-    do
+-    {
+-    } while (--i);
+-  } while (--j);
+-}
+-
+-//-----------------------------------------------------------------
+-// void Delay_1ms (unsigned char t)
+-//-----------------------------------------------------------------
+-//
+-// 函数功能: 时基为1ms的延时
+-// 入口参数: 无符号8bit整数
+-// 返回参数: 无
+-// 全局变量: 无
+-// 调用模块: 无
+-// 注意事项:
+-/*        
+-   手工延时：
+-   j=119,u=67,测得延时如下：(SYSCLK=72MHz) 
+-                            延时个数          延时      误差
+-        Delay_1ms(1):       72158          1.002ms     2us  
+-        Delay_1ms(2):       144304         2.004ms     4us
+-        Delay_1ms(5):       360752         5.010ms     10us
+-        Delay_1ms(10):      721498        10.020ms     20us    
+-        Delay_1ms(20):      1442989       20.041ms     41us        
+-        Delay_1ms(40):      2885874       40.082ms     82us  
+-        Delay_1ms(100):     7214936      100.207ms     207us  
+-*/
+-//-----------------------------------------------------------------
+-void Delay_1ms(u8 t)
+-{
+-  u16 i, j;
+-
+-  do
+-  {
+-    j = 119;
+-    do
+-    {
+-      i = 67; // 1.002278ms ,误差2us
+-      do
+-      {
+-      } while (--i); //
+-    } while (--j);
+-  } while (--t);
+-}
+-
+-//-----------------------------------------------------------------
+-// void Delay_5ms (unsigned char t)
+-//-----------------------------------------------------------------
+-//
+-// 函数功能: 时基为5ms的延时
+-// 入口参数: 无符号8bit整数
+-// 返回参数: 无
+-// 全局变量: 无
+-// 调用模块: 无
+-// 注意事项:
+-/* 
+-   j=625,u=63,测得延时如下：(SYSCLK=72MHz) 
+-                              延时个数        延时      误差
+-        Delay_5ms(1):         360166       5.0023ms     2us  
+-        Delay_5ms(2):         720324       10.004ms     4us
+-        Delay_5ms(5):         1800795      25.011ms    11us
+-        Delay_5ms(10):        3601588      50.022ms    22us  
+-        Delay_5ms(20):        7203168     100.044ms    44us  
+-        Delay_5ms(40):       14406118     200.084ms    84us
+-        Delay_5ms(100):      36015742     500.218ms   218us
+-*/
+-//-----------------------------------------------------------------
+-void Delay_5ms(u8 t)
+-{
+-  u16 i, j;
+-
+-  do
+-  {
+-    j = 625; //j=625,u=63,误差2.30us
+-    do
+-    {
+-      i = 63;
+-      do
+-      {
+-      } while (--i);
+-    } while (--j);
+-  } while (--t);
+-}
+-
+-//-----------------------------------------------------------------
+-// void Delay_50ms (u8 t)
+-//-----------------------------------------------------------------
+-//
+-// 函数功能: 时基为50ms的延时
+-// 例子提示: 调用Delay_50ms(20),得到1s延时
+-// 入口参数: 无符号8bit整数
+-// 返回参数: 无
+-// 全局变量: 无
+-// 调用模块: 无
+-// 注意事项:
+-/* 
+-  j=1000,i=513,测得以下延时: (SYSCLK=72MHz)
+-                          时钟个数          延时       误差
+-      Delay_50ms(1):      3599596         49.994ms      6us
+-      Delay_50ms(2):      7199150         99.988ms      12us
+-      Delay_50ms(5):      17997911       249.970ms      30us
+-      Delay_50ms(10):     35995845       499.942ms      58us
+-      Delay_50ms(20):     71991715       999.885ms      115us
+-      Delay_50ms(40):     143983456     1999.770ms      230us
+-      Delay_50ms(100):    359958683     4999.426ms      574us
+-*/
+-//-----------------------------------------------------------------
+-void Delay_50ms(u8 t)
+-{
+-  u16 i, j;
+-
+-  do
+-  {
+-    j = 1000; // j=1000,i=513-->6us
+-    do
+-    {
+-      i = 513;
+-      do
+-      {
+-      } while (--i);
+-    } while (--j);
+-  } while (--t);
+-}
+-
+-//-----------------------------------------------------------------
+-// void Delay(__IO uint32_t nCount)
+-//-----------------------------------------------------------------
+-//
+-// 函数功能: 粗略延时
+-// 入口参数: 延时长度
+-// 返回参数: 无
+-// 注意事项:
+-//   -__IO 就是volatile, 加上这个后可以避免延迟函数被编译器优化掉
+-//        一个系统时钟:1/72MHZ=13.89ns,经过23个周期:319ns
+-/*
+-    j=1000,i=513,测得以下延时: (SYSCLK=72MHz)
+-                    时钟个数          延时         误差    实际
+-      Delay(1):        22            305ns                639ns
+-      Delay(2):        29            402ns                736ns
+-      Delay(5):        50            694ns                1.028us
+-      Delay(10):       85         1.1805us                1.514us
+-      Delay(20):      155         2.1527us                2.486us
+-      Delay(40):      295         4.0972us                4.4305us
+-      Delay(100):     715         9.9305us                10.26us
+-*/
+-//-----------------------------------------------------------------
+-void Delay(__IO uint32_t nCount)
+-{
+-  for (; nCount != 0; nCount--)
+-    ; // 23个
+-}
++void Delay_1us(u8 t)    { dwt_us(1, t); }
++void Delay_2us(u16 t)   { dwt_us(2, t); }
++void Delay_10us(u8 t)   { dwt_us(10, t); }
++void Delay_250us(u8 t)  { dwt_us(250, t); }
++void Delay_882us(void)  { dwt_us(882, 1); }
++void Delay_1ms(u8 t)    { dwt_us(1000, t); }
++void Delay_5ms(u8 t)    { dwt_us(5000, t); }
++void Delay_50ms(u8 t)   { dwt_us(50000, t); }
+ 
+ //-----------------------------------------------------------------
+ // End Of File
+--- vendor/EXTInterrupt.c
++++ port/EXTInterrupt.c
+@@ -16,7 +16,7 @@
+ //-----------------------------------------------------------------
+ // 头文件包含
+ //-----------------------------------------------------------------
+-#include <stm32f10x.h>
++#include <stm32f4xx.h>
+ #include "EXTInterrupt.h"
+ 
+ //-----------------------------------------------------------------
+@@ -35,11 +35,14 @@
+ {
+   GPIO_InitTypeDef GPIO_InitStructure;
+   // 开启PA时钟和I/O复用时钟
+-  RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_AFIO, ENABLE);
++  // [移植] F4 无 AFIO：GPIO 在 AHB1，EXTI 线路选择在 SYSCFG（APB2）；上拉输入写法为 IN + UP
++  RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOA, ENABLE);
++  RCC_APB2PeriphClockCmd(RCC_APB2Periph_SYSCFG, ENABLE);
+ 
+   GPIO_InitStructure.GPIO_Pin = GPIO_Pin_3;
+   GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+-  GPIO_InitStructure.GPIO_Mode = GPIO_Mode_IPU;
++  GPIO_InitStructure.GPIO_Mode = GPIO_Mode_IN;
++  GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_UP;
+   GPIO_Init(GPIOA, &GPIO_InitStructure);
+ }
+ 
+@@ -56,7 +59,8 @@
+ {
+   EXTI_InitTypeDef EXTI_InitStructure;
+ 
+-  GPIO_EXTILineConfig(GPIO_PortSourceGPIOA, GPIO_PinSource3);
++  // [移植] F1 的 GPIO_EXTILineConfig 在 F4 为 SYSCFG_EXTILineConfig
++  SYSCFG_EXTILineConfig(EXTI_PortSourceGPIOA, EXTI_PinSource3);
+ 
+   EXTI_InitStructure.EXTI_Line = EXTI_Line3;
+   EXTI_InitStructure.EXTI_Mode = EXTI_Mode_Interrupt;
+--- vendor/LED.c
++++ port/LED.c
+@@ -16,7 +16,7 @@
+ //-----------------------------------------------------------------
+ // 头文件包含
+ //-----------------------------------------------------------------
+-#include <stm32f10x.h>
++#include <stm32f4xx.h>
+ #include "LED.h"
+ 
+ //-----------------------------------------------------------------
+@@ -36,20 +36,7 @@
+ //-----------------------------------------------------------------
+ void GPIO_LED_Configuration(void)
+ {
+-  GPIO_InitTypeDef GPIO_InitStructure;
+-
+-  // 使能IO口时钟
+-  RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOE, ENABLE);
+-
+-  // LED灯PE4,PE5配置
+-  GPIO_InitStructure.GPIO_Pin   = GPIO_Pin_4 | GPIO_Pin_5;
+-  GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+-  // 推挽输出
+-  GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_Out_PP;
+-  GPIO_Init(GPIOE, &GPIO_InitStructure);
+-  // 先关闭两个LED
+-  LED1_OFF;
+-  LED2_OFF;
++  // [移植] 厂家板的 LED 在 PE4/PE5，本板这两个脚的用途未核对，不去驱动；_usart 例程的主循环也不使用 LED
+ }
+ 
+ //-----------------------------------------------------------------
+--- vendor/PeripheralInit.c
++++ port/PeripheralInit.c
+@@ -15,7 +15,7 @@
+ //-----------------------------------------------------------------
+ // 头文件包含
+ //-----------------------------------------------------------------
+-#include <stm32f10x.h>
++#include <stm32f4xx.h>
+ #include "LED.h"
+ #include "Delay.h"
+ #include "lze_lcd.h"
+@@ -24,6 +24,11 @@
+ #include "spi.h"
+ #include "EXTInterrupt.h"
+ #include "PeripheralInit.h"
++
++// [移植] V0 与厂家相同为 115200；V1（原始码旁路）每样本多 24 字节，115200 带宽不够，构建时定义为 230400
++#ifndef MMPM_UART_BAUD
++#define MMPM_UART_BAUD 115200
++#endif
+ 
+ //-----------------------------------------------------------------
+ // 功能程序区
+@@ -43,7 +48,7 @@
+ 	Delay_5ms(200);
+ //  LCD_Init();               		// 液晶初始化
+   GPIO_LED_Configuration(); 			// LED初始化
+-	uart_init(115200);							// 串口初始化
++	uart_init(MMPM_UART_BAUD);							// 串口初始化
+ 	GPIO_ADS1292_Configuration();		// ADS1292引脚初始化
+ 	EXTInterrupt_Init(); 						// 外部中断初始化
+ 	SPI1_Init();										// SPI1初始化
+--- vendor/lze_lcd.h
++++ port/lze_lcd.h
+@@ -1,541 +1,5 @@
+-/**
+-  ******************************************************************************
+-  * @file    stm324xg_eval_lcd.h
+-  * @author  MCD Application Team
+-  * @version V1.1.1
+-  * @date    11-January-2013
+-  * @brief   This file contains all the functions prototypes for the stm324xg_eval_lcd.c
+-  *          driver.
+-  ******************************************************************************
+-  * @attention
+-  *
+-  * <h2><center>&copy; COPYRIGHT 2013 STMicroelectronics</center></h2>
+-  *
+-  * Licensed under MCD-ST Liberty SW License Agreement V2, (the "License");
+-  * You may not use this file except in compliance with the License.
+-  * You may obtain a copy of the License at:
+-  *
+-  *        http://www.st.com/software_license_agreement_liberty_v2
+-  *
+-  * Unless required by applicable law or agreed to in writing, software
+-  * distributed under the License is distributed on an "AS IS" BASIS,
+-  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-  * See the License for the specific language governing permissions and
+-  * limitations under the License.
+-  *
+-  ******************************************************************************
+-  */
+-
+-/* Define to prevent recursive inclusion -------------------------------------*/
+-#ifndef __LZ_LCD_H
+-#define __LZ_LCD_H
+-
+-#ifdef __cplusplus
+- extern "C" {
++// [移植] 占位头文件。厂家 _usart 例程只 include、不调用液晶驱动（PeripheralInit 中 LCD_Init 已注释），
++// 本板没有该液晶，故不移植 lze_lcd.c，仅保留 include 使 main.c 等文件与厂家一致。
++#ifndef __LZE_LCD_H
++#define __LZE_LCD_H
+ #endif
+-
+-/* Includes ------------------------------------------------------------------*/
+-//#include "main.h"
+-#include <stm32f10x.h>
+-#include <stdio.h>
+-#include "fonts.h"
+-
+-
+-/**
+-  * @brief  LCD Registers
+-  */
+-#define LCD_REG_0             0x00
+-#define LCD_REG_1             0x01
+-#define LCD_REG_2             0x02
+-#define LCD_REG_3             0x03
+-#define LCD_REG_4             0x04
+-#define LCD_REG_5             0x05
+-#define LCD_REG_6             0x06
+-#define LCD_REG_7             0x07
+-#define LCD_REG_8             0x08
+-#define LCD_REG_9             0x09
+-#define LCD_REG_10            0x0A
+-#define LCD_REG_12            0x0C
+-#define LCD_REG_13            0x0D
+-#define LCD_REG_14            0x0E
+-#define LCD_REG_15            0x0F
+-#define LCD_REG_16            0x10
+-#define LCD_REG_17            0x11
+-#define LCD_REG_18            0x12
+-#define LCD_REG_19            0x13
+-#define LCD_REG_20            0x14
+-#define LCD_REG_21            0x15
+-#define LCD_REG_22            0x16
+-#define LCD_REG_23            0x17
+-#define LCD_REG_24            0x18
+-#define LCD_REG_25            0x19
+-#define LCD_REG_26            0x1A
+-#define LCD_REG_27            0x1B
+-#define LCD_REG_28            0x1C
+-#define LCD_REG_29            0x1D
+-#define LCD_REG_30            0x1E
+-#define LCD_REG_31            0x1F
+-#define LCD_REG_32            0x20
+-#define LCD_REG_33            0x21
+-#define LCD_REG_34            0x22
+-#define LCD_REG_36            0x24
+-#define LCD_REG_37            0x25
+-#define LCD_REG_40            0x28
+-#define LCD_REG_41            0x29
+-#define LCD_REG_43            0x2B
+-#define LCD_REG_45            0x2D
+-#define LCD_REG_48            0x30
+-#define LCD_REG_49            0x31
+-#define LCD_REG_50            0x32
+-#define LCD_REG_51            0x33
+-#define LCD_REG_52            0x34
+-#define LCD_REG_53            0x35
+-#define LCD_REG_54            0x36
+-#define LCD_REG_55            0x37
+-#define LCD_REG_56            0x38
+-#define LCD_REG_57            0x39
+-#define LCD_REG_58            0x3A
+-#define LCD_REG_59            0x3B
+-#define LCD_REG_60            0x3C
+-#define LCD_REG_61            0x3D
+-#define LCD_REG_62            0x3E
+-#define LCD_REG_63            0x3F
+-#define LCD_REG_64            0x40
+-#define LCD_REG_65            0x41
+-#define LCD_REG_66            0x42
+-#define LCD_REG_67            0x43
+-#define LCD_REG_68            0x44
+-#define LCD_REG_69            0x45
+-#define LCD_REG_70            0x46
+-#define LCD_REG_71            0x47
+-#define LCD_REG_72            0x48
+-#define LCD_REG_73            0x49
+-#define LCD_REG_74            0x4A
+-#define LCD_REG_75            0x4B
+-#define LCD_REG_76            0x4C
+-#define LCD_REG_77            0x4D
+-#define LCD_REG_78            0x4E
+-#define LCD_REG_79            0x4F
+-#define LCD_REG_80            0x50
+-#define LCD_REG_81            0x51
+-#define LCD_REG_82            0x52
+-#define LCD_REG_83            0x53
+-#define LCD_REG_96            0x60
+-#define LCD_REG_97            0x61
+-#define LCD_REG_106           0x6A
+-#define LCD_REG_118           0x76
+-#define LCD_REG_128           0x80
+-#define LCD_REG_129           0x81
+-#define LCD_REG_130           0x82
+-#define LCD_REG_131           0x83
+-#define LCD_REG_132           0x84
+-#define LCD_REG_133           0x85
+-#define LCD_REG_134           0x86
+-#define LCD_REG_135           0x87
+-#define LCD_REG_136           0x88
+-#define LCD_REG_137           0x89
+-#define LCD_REG_139           0x8B
+-#define LCD_REG_140           0x8C
+-#define LCD_REG_141           0x8D
+-#define LCD_REG_143           0x8F
+-#define LCD_REG_144           0x90
+-#define LCD_REG_145           0x91
+-#define LCD_REG_146           0x92
+-#define LCD_REG_147           0x93
+-#define LCD_REG_148           0x94
+-#define LCD_REG_149           0x95
+-#define LCD_REG_150           0x96
+-#define LCD_REG_151           0x97
+-#define LCD_REG_152           0x98
+-#define LCD_REG_153           0x99
+-#define LCD_REG_154           0x9A
+-#define LCD_REG_157           0x9D
+-#define LCD_REG_192           0xC0
+-#define LCD_REG_193           0xC1
+-#define LCD_REG_229           0xE5
+-
+-/**
+-  * @brief  LCD color
+-  */
+-#define LCD_COLOR_WHITE          0xFFFF
+-#define LCD_COLOR_BLACK          0x0000
+-#define LCD_COLOR_GREY           0xF7DE
+-#define LCD_COLOR_BLUE           0x001F
+-#define LCD_COLOR_BLUE2          0x051F
+-#define LCD_COLOR_RED            0xF800
+-#define LCD_COLOR_MAGENTA        0xF81F
+-#define LCD_COLOR_GREEN          0x07E0
+-#define LCD_COLOR_CYAN           0x7FFF
+-#define LCD_COLOR_YELLOW         0xFFE0
+-
+-
+-// LCD 端口分配   
+-
+-
+-//-----------------------------------------------------------------
+-// 位操作
+-//-----------------------------------------------------------------
+-#define LCD_CS_Set 	( GPIO_SetBits   ( GPIOD, GPIO_Pin_7  )) 
+-#define LCD_CS_Clr 	( GPIO_ResetBits ( GPIOD, GPIO_Pin_7  ))
+-
+-#define LCD_RST_Set	( GPIO_SetBits   ( GPIOD, GPIO_Pin_12 )) 
+-#define LCD_RST_Clr	( GPIO_ResetBits ( GPIOD, GPIO_Pin_12 ))
+-
+-#define LCD_RS_Set 	( GPIO_SetBits   ( GPIOD, GPIO_Pin_11 )) 
+-#define LCD_RS_Clr 	( GPIO_ResetBits ( GPIOD, GPIO_Pin_11 ))
+-
+-#define LCD_WR_Set 	( GPIO_SetBits   ( GPIOD, GPIO_Pin_5  )) 
+-#define LCD_WR_Clr 	( GPIO_ResetBits ( GPIOD, GPIO_Pin_5  ))
+-
+-#define LCD_RD_Set 	( GPIO_SetBits   ( GPIOD, GPIO_Pin_4  ))
+-#define LCD_RD_Clr 	( GPIO_ResetBits ( GPIOD, GPIO_Pin_4  ))
+-
+-#define LCD_LED_OFF 	( GPIO_SetBits   ( GPIOD, GPIO_Pin_13 ))
+-#define LCD_LED_ON	  ( GPIO_ResetBits ( GPIOD, GPIO_Pin_13 ))
+-
+-
+-   
+-// 显示方向 
+-#define DISPLAY_DIR_D          2                                       // 下
+-#define DISPLAY_DIR_U          1                                       // 上
+-#define DISPLAY_DIR_L          3                                       // 左
+-#define DISPLAY_DIR_R          4                                       // 右
+-
+-#define LCD_DIR                DISPLAY_DIR_L                           // 默认显示方向
+-
+-// 画虚线时间隔点个数
+-#define DOT		                 3
+-
+-// ST7789V ID
+-#define ST7789V_ID              0x8552
+-// SPFD5408 ID
+-#define SPFD5408_ID             0x5408
+-
+-/* Note: LCD /CS is NE1 - Bank 1 of NOR/PSRAM Bank 1 A16<->LCD_RS*/
+-#define LCD_BASE               ((uint32_t)(0x60000000 | 0x0001FFFE ))
+-#define LCD                    ((LCD_TypeDef *) LCD_BASE)
+-#define MAX_POLY_CORNERS       200
+-
+-
+-
+-// @defgroup LCD_Exported_Types
+-typedef struct
+-{
+-  int16_t X;
+-  int16_t Y;
+-} Point, * pPoint;
+-
+-// @defgroup LCD_Private_TypesDefinitions
+-typedef struct
+-{
+-  __IO uint16_t LCD_REG;
+-  __IO uint16_t LCD_RAM;
+-} LCD_TypeDef;
+-
+-
+-//LCD重要参数集
+-typedef struct
+-{
+-  uint16_t WIDTH;                                                      // LCD 显示宽度
+-  uint16_t HEIGHT;                                                     // LCD 显示高度
+-  uint8_t  DISPLAY_DIR;                                                // 显示方向
+-  uint16_t SCAN_DIR;                                                   // 扫描方向
+-  uint16_t REG_ID;                                                     // LCD ID
+-  uint16_t REG_GRAM;                                                   // 读写显存寄存器
+-  uint16_t REG_XPOSITION;                                              // 设置x坐标寄存器
+-  uint16_t REG_YPOSITION;                                              // 设置y坐标寄存器
+-} LCD__DevTypeDef;
+-
+-
+-// 全局变量
+-extern __IO LCD__DevTypeDef LCD_Dev;                                   //管理LCD重要参数
+-extern sFONT                   *LCD_Currentfonts;                      // 显示字符字体信息
+-extern sFONT_CN                *LCD_Currentfonts_CN;                   // 显示中文字体信息
+-
+-// @brief LCD default font
+-#define LCD_DEFAULT_FONT         Font16                             // 指定显示字符字体
+-#define LCD_DEFAULT_FONT_CN      Font16_CN                          // 指定显示中文字体
+-
+-// @brief  LCD Direction
+-// @brief  LCD Size (Width and Height)
+-#define LCD_PIXEL_WIDTH          0x0140
+-#define LCD_PIXEL_HEIGHT         0x00F0
+-
+-//#define ASSEMBLE_RGB(R ,G, B)    ((((R)& 0xF8) << 8) | (((G) & 0xFC) << 3) | (((B) & 0xF8) >> 3))
+-
+-
+-void LCD_Init(void);
+-
+-void LCD_SetColors(
+-  __IO uint16_t _TextColor, 
+-  __IO uint16_t _BackColor
+-);
+-
+-void LCD_GetColors(
+-  __IO uint16_t *_TextColor, 
+-  __IO uint16_t *_BackColor
+-);
+-
+-void LCD_SetTextColor(__IO uint16_t Color);
+-void LCD_SetBackColor(__IO uint16_t Color);
+-void LCD_Clear(uint16_t Color);
+-
+-void LCD_SetCursor(
+-  uint16_t Xpos, 
+-  uint16_t Ypos
+-);
+-
+-void LCD_SetFont(sFONT *fonts, sFONT_CN *fonts_cn);
+-
+-void LCD_SetDisplayWindow(
+-  uint16_t Xpos, 
+-  uint16_t Ypos, 
+-  uint16_t Height, 
+-  uint16_t Width
+-);
+-
+-void LCD_WindowModeDisable(void);
+-
+-void LCD_DrawHLine(
+-  uint16_t Xpos, 
+-  uint16_t Ypos, 
+-  uint16_t Length
+-);
+-
+-void LCD_DrawDotHLine(
+-  uint16_t Xpos, 
+-  uint16_t Ypos, 
+-  uint16_t Length
+-);
+-
+-void LCD_DrawVLine(
+-  uint16_t Xpos, 
+-  uint16_t Ypos, 
+-  uint16_t Height
+-);
+-
+-void LCD_DrawDotVLine(
+-  uint16_t Xpos, 
+-  uint16_t Ypos, 
+-  uint16_t Height
+-);
+-
+-void LCD_DrawRect(
+-  uint16_t Xpos, 
+-  uint16_t Ypos, 
+-  uint16_t Height, 
+-  uint16_t Width
+-);
+-
+-void LCD_DrawMonoPict(
+-  uint16_t Xpos, 
+-  uint16_t Ypos, 
+-  uint16_t Height, 
+-  uint16_t Width, 
+-  const uint8_t *Pict
+-);
+-  
+-void LCD_DrawRgbPict(
+-  uint16_t Xpos, 
+-  uint16_t Ypos, 
+-  uint16_t Height, 
+-  uint16_t Width, 
+-  const uint8_t *Pict
+-);
+-
+-void LCD_DrawFullRect(
+-  uint16_t Xpos, 
+-  uint16_t Ypos, 
+-  uint16_t Width, 
+-  uint16_t Height
+-);
+-
+-void LCD_DrawChar(
+-  uint16_t Xpos, 
+-  uint16_t Ypos, 
+-  const uint8_t *c
+-);
+-  
+-void LCD_DisplayChar(
+-  uint16_t Line, 
+-  uint16_t Column, 
+-  uint8_t Ascii
+-);
+-
+-void LCD_DrawCN(
+-  uint16_t Xpos, 
+-  uint16_t Ypos, 
+-  uint8_t *c
+-);
+-
+-void LCD_DisplayChineseChar(
+-  uint16_t Xpos, 
+-  uint16_t Ypos, 
+-  uint8_t ChineseCode[2]
+-);
+-
+-void LCD_DisplayString(
+-  uint16_t Xpos,
+-  uint16_t Ypos,
+-  uint8_t *ptr
+-);
+-
+-void PutPixel (
+-  int16_t x, 
+-  int16_t y 
+-);
+-
+-void LCD_SetPoint(
+-  uint16_t Xpos,                                                    // X轴坐标
+-  uint16_t Ypos,                                                    // y轴坐标
+-  uint16_t PointColor                                               // 像素点颜色
+-);
+-
+-void LCD_WriteString(
+-  uint16_t Xpos,                                                    // X轴坐标
+-  uint16_t Ypos,                                                    // y轴坐标
+-  uint16_t CharColor,                                               // 字体颜色
+-  uint16_t CharBackColor,                                           // 背景颜色
+-  uint8_t  *sp                                                      // 指向字符串的字符指针
+-);
+-
+-void LCD_WriteChinese24x24string(
+-  uint16_t Xpos,                                                    // x轴坐标
+-  uint16_t Ypos,                                                    // y轴坐标
+-  uint16_t CharColor,                                               // 字体颜色
+-  uint16_t CharBackColor,                                           // 背景颜色
+-  uint8_t  *sp                                                      // 中文字符指针
+-);
+-
+-void LCD_WriteNumChar (
+-  uint16_t Xpos,                                                    // x轴坐标
+-  uint16_t Ypos,                                                    // y轴坐标
+-  uint16_t CharColor,                                               // 字体颜色
+-  uint16_t CharBackColor,                                           // 背景颜色
+-  uint8_t  udata                                                    // 显示的数值
+-);
+-
+-void LCD_WriteNumInt (
+-  uint16_t Xpos,                                                    // x轴坐标
+-  uint16_t Ypos,                                                    // y轴坐标
+-  uint16_t CharColor,                                               // 字体颜色
+-  uint16_t CharBackColor,                                           // 背景颜色
+-  uint16_t udata                                                    // 显示的数值
+-);
+-
+-void LCD_WriteNumLong (
+-  uint16_t Xpos,                                                    // x轴坐标
+-  uint16_t Ypos,                                                    // y轴坐标
+-  uint16_t CharColor,                                               // 字体颜色
+-  uint16_t CharBackColor,                                           // 背景颜色
+-  uint32_t udata                                                    // 显示的数值
+-);
+-
+-void LCD_Line_H(
+-  uint16_t Xpos,                                                    // x轴坐标
+-  uint16_t Ypos,                                                    // y轴坐标
+-  uint16_t Length,                                                  // 长度
+-  uint16_t LineColor                                                // 线条颜色
+-);
+-
+-void LCD_DotLine_H(
+-  uint16_t Xpos,                                                    // x轴坐标
+-  uint16_t Ypos,                                                    // y轴坐标
+-  uint16_t Length,                                                  // 长度
+-  uint16_t LineColor,                                               // 线条颜色
+-  uint16_t BackColor_                                               // 背景颜色
+-);
+-
+-void LCD_Line_V(
+-  uint16_t Xpos,                                                    // x轴坐标
+-  uint16_t Ypos,                                                    // y轴坐标
+-  uint16_t High,                                                    // 长度
+-  uint16_t LineColor                                                // 线条颜色
+-);
+-
+-void LCD_DotLine_V(
+-  uint16_t Xpos,                                                    // x轴坐标
+-  uint16_t Ypos,                                                    // y轴坐标
+-  uint16_t High,                                                    // 长度
+-  uint16_t LineColor,                                               // 线条颜色
+-  uint16_t BackColor_                                               // 背景颜色
+-);
+-
+-void LCD_LineBox(
+-  uint16_t Xpos,                                                    // x轴坐标
+-  uint16_t Ypos,                                                    // y轴坐标
+-  uint16_t Width,                                                   // 宽度
+-  uint16_t High,                                                    // 高度
+-  uint16_t LineColor                                                // 线条颜色
+-);
+-
+-void LCD_FillBox(
+-  uint16_t Xpos,                                                    // x轴坐标
+-  uint16_t Ypos,                                                    // y轴坐标
+-  uint16_t High,                                                    // 高度
+-  uint16_t Width,                                                   // 宽度
+-  uint16_t FillColor                                                // 线条颜色
+-);
+-
+-
+-/**
+-  * @}
+-  */
+-
+-/** @defgroup
+-  * @{
+-  */
+-void LCD_WR_REG(uint8_t RegIndex);
+-void LCD_WR_DATA(uint16_t RegValue);
+-
+-void LCD_WriteReg(uint8_t LCD_Reg, uint16_t LCD_RegValue);
+-uint16_t LCD_ReadReg(uint8_t LCD_Reg);
+-
+-void LCD_WriteRAM_Prepare(void);
+-
+-void LCD_WriteRAM(uint16_t RGB_Code);
+-uint16_t LCD_ReadRAM(void);
+-
+-void LCD_Display_Dir ( uint8_t Dir );
+-
+-void LCD_PowerOn(void);
+-void LCD_DisplayOn(void);
+-void LCD_DisplayOff(void);
+-
+-/**
+-  * @}
+-  */
+-
+-/** @defgroup
+-  * @{
+-  */
+-void LCD_CtrlLinesConfig(void);
+-void LCD_FSMCConfig(void);
+-/**
+-  * @}
+-  */
+-/**
+-  * @}
+-  */
+-#ifdef __cplusplus
+-}
+-#endif
+-
+-#endif /* __LZ_LCD_H */
+-/**
+-  * @}
+-  */
+-
+-/**
+-  * @}
+-  */
+-
+-/**
+-  * @}
+-  */
+-
+-/**
+-  * @}
+-  */
+-
+-/************************ (C) COPYRIGHT STMicroelectronics *****END OF FILE****/
+--- vendor/main.c
++++ port/main.c
+@@ -49,7 +49,7 @@
+ //-----------------------------------------------------------------
+ // 头文件包含
+ //-----------------------------------------------------------------
+-#include "stm32f10x.h"
++#include "stm32f4xx.h"
+ #include "Delay.h"
+ #include "LED.h"
+ #include "lze_lcd.h"
+@@ -67,6 +67,11 @@
+ u32 ch2_data;		// 通道2的数据
+ u8 flog;				// 触发中断标志位
+ u16 point_cnt;	// 两个峰值之间的采集点数，用于计算心率
++#if MMPM_RAW_TAP
++// [移植·V1] 原始码旁路：序号与 STATUS 由 DRDY 中断写入（见 stm32f4xx_it.c）
++volatile u32 mmpm_seq;
++volatile u32 mmpm_status;
++#endif
+ 
+ #define Samples_Number  1    											// 采样点数
+ #define Block_Size      1     										// 调用一次arm_fir_f32处理的采样点个数
+@@ -173,6 +178,10 @@
+   {	
+ 		if(flog==1)
+ 		{
++#if MMPM_RAW_TAP
++			// [移植·V1] 先取下本帧原始码、序号和 STATUS，厂家处理完成后追加输出 R:STATUS CH1 CH2 序号（十六进制）
++			u32 tap_ch1=ch1_data, tap_ch2=ch2_data, tap_seq=mmpm_seq, tap_status=mmpm_status;
++#endif
+ 			// 通道1呼吸波数据			
+ 			Input_data1=(float32_t)(ch1_data^0x800000);
+ 			// 实现FIR滤波
+@@ -213,6 +222,9 @@
+ 			printf("B: %8d",(u32)Output_data1);
+ 			printf("A: %8d",((u32)Output_data2));
+ 			printf("C: %6.2f",(BPM));
++#if MMPM_RAW_TAP
++			printf("R:%06lX%06lX%06lX%04lX",(unsigned long)tap_status,(unsigned long)tap_ch1,(unsigned long)tap_ch2,(unsigned long)(tap_seq&0xFFFF));
++#endif
+ 			flog=0;
+ 		}
+   }
+--- vendor/spi.c
++++ port/spi.c
+@@ -18,6 +18,11 @@
+ #include "spi.h"	
+ #include "usart.h"
+ 
++// [移植] 厂家为 32 分频（F407 的 APB2 84 MHz 下约 2.6 MHz）。仅应急镜像 v1s 改为 128 分频（约 656 kHz，与本项目固件相同）
++#ifndef MMPM_SPI_PRESCALER
++#define MMPM_SPI_PRESCALER SPI_BaudRatePrescaler_32
++#endif
++
+ SPI_InitTypeDef  SPI_InitStructure;
+ 
+ //-----------------------------------------------------------------
+@@ -34,13 +39,20 @@
+ {
+ 	GPIO_InitTypeDef GPIO_InitStructure;
+   
+-	RCC_APB2PeriphClockCmd(	RCC_APB2Periph_GPIOA|RCC_APB2Periph_SPI1, ENABLE );	
++	// [移植] F4：GPIOA 在 AHB1、SPI1 在 APB2；复用推挽写法为 AF + PP，并显式把 PA5/6/7 映射到 AF5（SPI1）
++	RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOA, ENABLE);
++	RCC_APB2PeriphClockCmd(RCC_APB2Periph_SPI1, ENABLE);
+  
+ 	// PA5->ADS1292_SCLK, PA6->ADS1292_DOUT, PA7->ADS1292_DIN
+ 	GPIO_InitStructure.GPIO_Pin = GPIO_Pin_5 | GPIO_Pin_6 | GPIO_Pin_7;
+-	GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF_PP;  		// 复用推挽输出
++	GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF;  		// 复用推挽输出
++	GPIO_InitStructure.GPIO_OType = GPIO_OType_PP;
++	GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_NOPULL;
+ 	GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;		// 高速
+ 	GPIO_Init(GPIOA, &GPIO_InitStructure);							// 初始化
++	GPIO_PinAFConfig(GPIOA, GPIO_PinSource5, GPIO_AF_SPI1);
++	GPIO_PinAFConfig(GPIOA, GPIO_PinSource6, GPIO_AF_SPI1);
++	GPIO_PinAFConfig(GPIOA, GPIO_PinSource7, GPIO_AF_SPI1);
+ 
+  	GPIO_SetBits(GPIOA,GPIO_Pin_5|GPIO_Pin_6|GPIO_Pin_7);
+ 
+@@ -50,7 +62,7 @@
+ 	SPI_InitStructure.SPI_CPOL = SPI_CPOL_Low;													// 选择了串行时钟的稳态:时钟拉低
+ 	SPI_InitStructure.SPI_CPHA = SPI_CPHA_2Edge;												// 数据捕获于第二个时钟沿
+ 	SPI_InitStructure.SPI_NSS = SPI_NSS_Soft;														// NSS信号由硬件（NSS管脚）还是软件（使用SSI位）管理:内部NSS信号有SSI位控制
+-	SPI_InitStructure.SPI_BaudRatePrescaler = SPI_BaudRatePrescaler_32;	// 定义波特率预分频的值:波特率预分频值为32
++	SPI_InitStructure.SPI_BaudRatePrescaler = MMPM_SPI_PRESCALER;	// 定义波特率预分频的值:波特率预分频值为32
+ 	SPI_InitStructure.SPI_FirstBit = SPI_FirstBit_MSB;									// 指定数据传输从MSB位还是LSB位开始:数据传输从MSB位开始
+ 	SPI_InitStructure.SPI_CRCPolynomial = 0;														// CRC值计算的多项式
+ 	SPI_Init(SPI1, &SPI_InitStructure);  																// 根据SPI_InitStruct中指定的参数初始化外设SPIx寄存器
+--- vendor/spi.h
++++ port/spi.h
+@@ -12,7 +12,7 @@
+ //-----------------------------------------------------------------
+ #ifndef __SPI_H
+ #define __SPI_H
+-#include <stm32f10x.h>
++#include <stm32f4xx.h>
+ 			  	    													  
+ void SPI1_Init(void);			 //初始化SPI口
+ void SPI1_SetSpeed(u8 SpeedSet); //设置SPI速度   
+--- vendor/stm32f10x_it.c
++++ port/stm32f4xx_it.c
+@@ -1,6 +1,6 @@
+ /**
+   ******************************************************************************
+-  * @file    Project/STM32F10x_StdPeriph_Template/stm32f10x_it.c 
++  * @file    Project/STM32F10x_StdPeriph_Template/stm32f10x_it.c （[移植] 改名 stm32f4xx_it.c，内容未改）
+   * @author  MCD Application Team
+   * @version V3.5.0
+   * @date    08-April-2011
+@@ -22,7 +22,7 @@
+   */
+ 
+ /* Includes ------------------------------------------------------------------*/
+-#include "stm32f10x_it.h"
++#include "stm32f4xx_it.h"
+ #include "EXTInterrupt.h"
+ #include "ADS1292.h"	
+ #include "spi.h"
+@@ -146,6 +146,11 @@
+ extern u32 ch1_data;
+ extern u32 ch2_data;
+ extern u16 point_cnt;
++#if MMPM_RAW_TAP
++// [移植·V1] 原始码旁路：每次 DRDY 递增序号并保存 STATUS 三字节，供主循环随厂家输出一并发出；厂家处理不变
++extern volatile u32 mmpm_seq;
++extern volatile u32 mmpm_status;
++#endif
+ void EXTI3_IRQHandler(void)
+ {
+ 	u8 j;
+@@ -165,6 +170,10 @@
+ 	ch2_data |= (uint32_t)read_data[7] << 8;
+ 	ch2_data |= (uint32_t)read_data[8] << 0;
+ 	point_cnt++;
++#if MMPM_RAW_TAP
++	mmpm_status = ((u32)read_data[0] << 16) | ((u32)read_data[1] << 8) | read_data[2];
++	mmpm_seq++;
++#endif
+ 	flog=1;
+ }
+ 
+--- vendor/stm32f10x_it.h
++++ port/stm32f4xx_it.h
+@@ -1,6 +1,6 @@
+ /**
+   ******************************************************************************
+-  * @file    Project/STM32F10x_StdPeriph_Template/stm32f10x_it.h 
++  * @file    Project/STM32F10x_StdPeriph_Template/stm32f4xx_it.h 
+   * @author  MCD Application Team
+   * @version V3.5.0
+   * @date    08-April-2011
+@@ -28,7 +28,7 @@
+ #endif 
+ 
+ /* Includes ------------------------------------------------------------------*/
+-#include "stm32f10x.h"
++#include "stm32f4xx.h"
+ 
+ /* Exported types ------------------------------------------------------------*/
+ /* Exported constants --------------------------------------------------------*/
+--- vendor/usart.c
++++ port/usart.c
+@@ -17,7 +17,7 @@
+ #include "usart.h"	 
+ 
+ //加入以下代码,支持printf函数,而不需要选择use MicroLIB	  
+-#if 1
++#if defined(__CC_ARM)
+ #pragma import(__use_no_semihosting)             
+ //标准库需要的支持函数                 
+ struct __FILE 
+@@ -31,6 +31,7 @@
+ { 
+ 	x = x; 
+ } 
++#endif
+ //重定义fputc函数 
+ int fputc(int ch, FILE *f)
+ {      
+@@ -40,7 +41,17 @@
+   USART1->DR = (u8) ch;      
+ 	return ch;
+ }
+-#endif 
++#if defined(__GNUC__) && !defined(__CC_ARM)
++// [移植] GCC/newlib 的 printf 经 _write 输出；逐字节交给厂家的 fputc，发送方式（查询 TC、阻塞）不变
++int _write(int fd, char *ptr, int len)
++{
++	int i;
++	(void)fd;
++	for (i = 0; i < len; i++)
++		fputc(ptr[i], stdout);
++	return len;
++}
++#endif
+ 	
+ u8 USART_RX_BUF[USART_REC_LEN];     // 接收缓冲,最大USART_REC_LEN个字节
+ u16 USART_RX_STA=0; // 接收状态标记（bit15：接收完成标志  bit14：接收到0x0d   bit13~0：接收到的有效字节数目）
+@@ -62,18 +73,26 @@
+ 	USART_InitTypeDef USART_InitStructure;
+ 	NVIC_InitTypeDef NVIC_InitStructure;
+ 	 
+-	RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART1|RCC_APB2Periph_GPIOA, ENABLE);	//使能USART1，GPIOA时钟
++	// [移植] F4：GPIOA 在 AHB1、USART1 在 APB2；PA9/PA10 均为复用功能 AF7，RX 无上下拉（对应 F1 的浮空输入）
++	// newlib 的 stdout 默认带缓冲，厂家（ARMCC fputc）是逐字节立即发送，这里关掉缓冲保持一致
++	setvbuf(stdout, NULL, _IONBF, 0);
++	RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOA, ENABLE);
++	RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART1, ENABLE);	//使能USART1，GPIOA时钟
+   
+ 	// USART1_TX -> PA9
+   GPIO_InitStructure.GPIO_Pin = GPIO_Pin_9; 				// PA.9
+   GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;	// 高速
+-  GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF_PP;		// 复用推挽输出
++  GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF;		// 复用推挽输出
++  GPIO_InitStructure.GPIO_OType = GPIO_OType_PP;
++  GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_NOPULL;
+   GPIO_Init(GPIOA, &GPIO_InitStructure);						// 初始化
+    
+   // USART1_RX -> PA10
+   GPIO_InitStructure.GPIO_Pin = GPIO_Pin_10;						// PA10
+-  GPIO_InitStructure.GPIO_Mode = GPIO_Mode_IN_FLOATING;	// 浮空输入
++  GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AF;	// 浮空输入
+   GPIO_Init(GPIOA, &GPIO_InitStructure);								// 初始化 
++  GPIO_PinAFConfig(GPIOA, GPIO_PinSource9, GPIO_AF_USART1);
++  GPIO_PinAFConfig(GPIOA, GPIO_PinSource10, GPIO_AF_USART1);
+ 
+   // Usart1 NVIC 配置
+   NVIC_InitStructure.NVIC_IRQChannel = USART1_IRQn;
+--- vendor/usart.h
++++ port/usart.h
+@@ -15,7 +15,7 @@
+ //-----------------------------------------------------------------
+ // 头文件包含
+ //-----------------------------------------------------------------
+-#include <stm32f10x.h>
++#include <stm32f4xx.h>
+ #include "stdio.h"	
+ 
+ //-----------------------------------------------------------------

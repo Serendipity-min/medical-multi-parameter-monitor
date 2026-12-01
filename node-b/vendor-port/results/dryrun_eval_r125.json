@@ -1,0 +1,423 @@
+{
+  "card": "R129",
+  "design": "2 程序 × 2 贴法 + 回滚后复测",
+  "variant": "v1",
+  "volunteer": "丙（演练：R125 录制）",
+  "date": "2026-11-27",
+  "serial": {
+    "samples": 88030,
+    "junk_bytes": 0,
+    "v1_seq_gaps": 0,
+    "ms_per_sample_fit": 4.0,
+    "span_s": 352.1
+  },
+  "segments": [
+    {
+      "id": "1",
+      "program": "k5",
+      "placement": "chest",
+      "T0": "10:27:40",
+      "window": "T0+10 s–T0+180 s",
+      "pr_coverage": 0.982,
+      "offcard": [],
+      "ecg_upload_coverage": 0.96,
+      "precondition": "OK",
+      "signal": {
+        "beats": 223,
+        "qrs_pp_uV": 380.7,
+        "snr": 2.64,
+        "main_peak": "正",
+        "band_0p5_5_uV": 28.8,
+        "band_5_25_uV": 63.6,
+        "mains_45_55_uV": 5.5
+      },
+      "rr_truth": 12.0,
+      "bio_v2_hr": {
+        "valid": 166,
+        "instants": 170,
+        "valid_rate": 0.976,
+        "agree_10pct": 157,
+        "paired_valid": 163,
+        "agree_rate": 0.963,
+        "verdict": "PASS"
+      },
+      "bio_v2_rr": {
+        "valid": 135,
+        "instants": 135,
+        "within_2": 135,
+        "verdict": "PASS"
+      }
+    },
+    {
+      "id": "2",
+      "program": "k5",
+      "placement": "limb",
+      "T0": "10:29:50",
+      "window": "T0+10 s–T0+180 s",
+      "pr_coverage": 1.0,
+      "offcard": [],
+      "ecg_upload_coverage": 0.995,
+      "precondition": "OK",
+      "signal": {
+        "beats": 254,
+        "qrs_pp_uV": 390.3,
+        "snr": 2.62,
+        "main_peak": "正",
+        "band_0p5_5_uV": 29.6,
+        "band_5_25_uV": 66.8,
+        "mains_45_55_uV": 13.8
+      },
+      "rr_truth": 12.0,
+      "bio_v2_hr": {
+        "valid": 167,
+        "instants": 170,
+        "valid_rate": 0.982,
+        "agree_10pct": 147,
+        "paired_valid": 167,
+        "agree_rate": 0.88,
+        "verdict": "PASS"
+      },
+      "bio_v2_rr": {
+        "valid": 110,
+        "instants": 135,
+        "within_2": 110,
+        "verdict": "PASS"
+      }
+    },
+    {
+      "id": "3",
+      "program": "v1",
+      "placement": "limb",
+      "T0": "10:29:50",
+      "window": "T0+10 s–T0+180 s",
+      "pr_coverage": 1.0,
+      "offcard": [],
+      "sample_rate": 250.0,
+      "raw": {
+        "clipped_ch1": 0,
+        "clipped_ch2": 0,
+        "lead_off_bits_frac": 0.0
+      },
+      "precondition": "OK",
+      "signal": {
+        "beats": 261,
+        "qrs_pp_uV": 286.2,
+        "snr": 3.36,
+        "main_peak": "负",
+        "band_0p5_5_uV": 17.5,
+        "band_5_25_uV": 58.2,
+        "mains_45_55_uV": 0.7
+      },
+      "rr_truth": 12.0,
+      "vendor_hr": {
+        "instants": 170,
+        "agree_10pct": 123,
+        "agree_rate": 0.724,
+        "median": 96.2,
+        "p5_p95": [
+          86.7,
+          370.5
+        ],
+        "verdict": "FAIL"
+      },
+      "vendor_rr": "NOT_PROVIDED",
+      "baseline_rr_record_only": {
+        "outputs": 135,
+        "within_2": 59,
+        "median": 13.1
+      },
+      "bio_v2_hr": {
+        "valid": 170,
+        "instants": 170,
+        "valid_rate": 1.0,
+        "agree_10pct": 150,
+        "paired_valid": 170,
+        "agree_rate": 0.882,
+        "verdict": "PASS"
+      },
+      "bio_v2_rr": {
+        "valid": 113,
+        "instants": 135,
+        "within_2": 113,
+        "verdict": "PASS"
+      }
+    },
+    {
+      "id": "4",
+      "program": "v1",
+      "placement": "chest",
+      "T0": "10:27:40",
+      "window": "T0+10 s–T0+180 s",
+      "pr_coverage": 0.982,
+      "offcard": [],
+      "sample_rate": 250.0,
+      "raw": {
+        "clipped_ch1": 0,
+        "clipped_ch2": 0,
+        "lead_off_bits_frac": 0.0
+      },
+      "precondition": "OK",
+      "signal": {
+        "beats": 246,
+        "qrs_pp_uV": 276.3,
+        "snr": 3.33,
+        "main_peak": "负",
+        "band_0p5_5_uV": 16.6,
+        "band_5_25_uV": 56.0,
+        "mains_45_55_uV": 0.6
+      },
+      "rr_truth": 12.0,
+      "vendor_hr": {
+        "instants": 167,
+        "agree_10pct": 123,
+        "agree_rate": 0.737,
+        "median": 93.8,
+        "p5_p95": [
+          81.5,
+          302.5
+        ],
+        "verdict": "FAIL"
+      },
+      "vendor_rr": "NOT_PROVIDED",
+      "baseline_rr_record_only": {
+        "outputs": 135,
+        "within_2": 79,
+        "median": 12.7
+      },
+      "bio_v2_hr": {
+        "valid": 155,
+        "instants": 170,
+        "valid_rate": 0.912,
+        "agree_10pct": 146,
+        "paired_valid": 152,
+        "agree_rate": 0.961,
+        "verdict": "PASS"
+      },
+      "bio_v2_rr": {
+        "valid": 135,
+        "instants": 135,
+        "within_2": 135,
+        "verdict": "PASS"
+      }
+    },
+    {
+      "id": "5",
+      "program": "k5",
+      "placement": "chest",
+      "T0": "10:28:40",
+      "window": "T0+10 s–T0+180 s",
+      "pr_coverage": 1.0,
+      "offcard": [],
+      "ecg_upload_coverage": 0.995,
+      "precondition": "OK",
+      "signal": {
+        "beats": 252,
+        "qrs_pp_uV": 377.6,
+        "snr": 2.6,
+        "main_peak": "正",
+        "band_0p5_5_uV": 29.1,
+        "band_5_25_uV": 66.0,
+        "mains_45_55_uV": 12.1
+      },
+      "rr_truth": 12.0,
+      "bio_v2_hr": {
+        "valid": 170,
+        "instants": 170,
+        "valid_rate": 1.0,
+        "agree_10pct": 160,
+        "paired_valid": 170,
+        "agree_rate": 0.941,
+        "verdict": "PASS"
+      },
+      "bio_v2_rr": {
+        "valid": 135,
+        "instants": 135,
+        "within_2": 135,
+        "verdict": "PASS"
+      }
+    }
+  ],
+  "contrasts": [
+    {
+      "contrast": "贴法（K5）",
+      "ratio_of": "2/1",
+      "qrs_pp_uV": {
+        "ratio": 1.03,
+        "class": "NO_DIFF"
+      },
+      "snr": {
+        "ratio": 0.99,
+        "class": "NO_DIFF"
+      },
+      "band_0p5_5_uV": {
+        "ratio": 1.03,
+        "class": "NO_DIFF"
+      },
+      "band_5_25_uV": {
+        "ratio": 1.05,
+        "class": "NO_DIFF"
+      },
+      "mains_45_55_uV": {
+        "ratio": 2.51,
+        "class": "DIFF"
+      },
+      "bio_v2_hr_valid_rate": [
+        0.976,
+        0.982
+      ],
+      "bio_v2_hr_agree_rate": [
+        0.963,
+        0.88
+      ]
+    },
+    {
+      "contrast": "贴法（v1）",
+      "ratio_of": "3/4",
+      "qrs_pp_uV": {
+        "ratio": 1.04,
+        "class": "NO_DIFF"
+      },
+      "snr": {
+        "ratio": 1.01,
+        "class": "NO_DIFF"
+      },
+      "band_0p5_5_uV": {
+        "ratio": 1.05,
+        "class": "NO_DIFF"
+      },
+      "band_5_25_uV": {
+        "ratio": 1.04,
+        "class": "NO_DIFF"
+      },
+      "mains_45_55_uV": {
+        "ratio": 1.17,
+        "class": "NO_DIFF"
+      },
+      "bio_v2_hr_valid_rate": [
+        0.912,
+        1.0
+      ],
+      "bio_v2_hr_agree_rate": [
+        0.961,
+        0.882
+      ]
+    },
+    {
+      "contrast": "硬件配置（胸前）",
+      "ratio_of": "4/1",
+      "qrs_pp_uV": {
+        "ratio": 0.73,
+        "class": "TREND_ONLY"
+      },
+      "snr": {
+        "ratio": 1.26,
+        "class": "NO_DIFF"
+      },
+      "band_0p5_5_uV": {
+        "ratio": 0.58,
+        "class": "DIFF"
+      },
+      "band_5_25_uV": {
+        "ratio": 0.88,
+        "class": "NO_DIFF"
+      },
+      "mains_45_55_uV": {
+        "ratio": 0.11,
+        "class": "DIFF"
+      },
+      "bio_v2_hr_valid_rate": [
+        0.976,
+        0.912
+      ],
+      "bio_v2_hr_agree_rate": [
+        0.963,
+        0.961
+      ]
+    },
+    {
+      "contrast": "硬件配置（肢体）",
+      "ratio_of": "3/2",
+      "qrs_pp_uV": {
+        "ratio": 0.73,
+        "class": "TREND_ONLY"
+      },
+      "snr": {
+        "ratio": 1.28,
+        "class": "NO_DIFF"
+      },
+      "band_0p5_5_uV": {
+        "ratio": 0.59,
+        "class": "DIFF"
+      },
+      "band_5_25_uV": {
+        "ratio": 0.87,
+        "class": "NO_DIFF"
+      },
+      "mains_45_55_uV": {
+        "ratio": 0.05,
+        "class": "DIFF"
+      },
+      "bio_v2_hr_valid_rate": [
+        0.982,
+        1.0
+      ],
+      "bio_v2_hr_agree_rate": [
+        0.88,
+        0.882
+      ]
+    },
+    {
+      "contrast": "时间漂移",
+      "ratio_of": "5/1",
+      "qrs_pp_uV": {
+        "ratio": 0.99,
+        "class": "NO_DIFF"
+      },
+      "snr": {
+        "ratio": 0.98,
+        "class": "NO_DIFF"
+      },
+      "band_0p5_5_uV": {
+        "ratio": 1.01,
+        "class": "NO_DIFF"
+      },
+      "band_5_25_uV": {
+        "ratio": 1.04,
+        "class": "NO_DIFF"
+      },
+      "mains_45_55_uV": {
+        "ratio": 2.2,
+        "class": "DIFF"
+      },
+      "bio_v2_hr_valid_rate": [
+        0.976,
+        1.0
+      ],
+      "bio_v2_hr_agree_rate": [
+        0.963,
+        0.941
+      ]
+    },
+    {
+      "contrast": "算法（同一份原始码）",
+      "segments": [
+        {
+          "segment": "3",
+          "placement": "limb",
+          "vendor_agree_rate": 0.724,
+          "bio_v2_valid_rate": 1.0,
+          "bio_v2_agree_rate": 0.882,
+          "precondition": "OK"
+        },
+        {
+          "segment": "4",
+          "placement": "chest",
+          "vendor_agree_rate": 0.737,
+          "bio_v2_valid_rate": 0.912,
+          "bio_v2_agree_rate": 0.961,
+          "precondition": "OK"
+        }
+      ]
+    }
+  ]
+}
