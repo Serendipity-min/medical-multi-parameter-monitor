@@ -48,3 +48,13 @@ Mock 配置另含 `gateway_id: GW-DEV-001`。控制文件支持 `mode: MOCK/REPL
 Backend 单 worker、内存状态，无长期存储；REPLAY 为独立到达记录，不是历史播放器。
 真实传感器、正式 RR 算法、CANopen OD/PDO 和 Flash 离线缓存留待后续阶段。
 `tools/mock_gateway`、`tools/acceptance.py`、旧 `deploy/install.py` 为 WSS 历史实现，不用于本次运行。
+
+## 当前状态（2026-11-30 冻结）
+
+- 最终文档：[项目书](../docs/project-book/五板多参数监护仪项目书.md)（[PDF](../docs/project-book/五板多参数监护仪项目书.pdf)）、[维护手册](../docs/handbook/README.md)、[验收报告](../docs/acceptance/ACCEPTANCE-REPORT.md)、[复盘](../node-b/docs/PI-REVIEW/R135-RETROSPECTIVE-20261130.md)。
+- 2026-11-30 已部署：后端 `r132-3b72132`，网页 `web-20261130-02`。代码已合入 main。
+- 播报窗口按参数过期，TEMP 新鲜期 10 s；节点离线只清除自己的窗口。
+- 网页“立即播报”经监护 WebSocket 发送 `broadcast_now`，需环境变量 `MONITOR_CONTROL_TOKEN`（至少 32 字符），未设置则功能关闭、快照不变；10 s 限一次，结果以 `command_result` 返回。
+- 网页时间显示北京时间（`Asia/Shanghai`），CSV 导出仍为 ISO UTC。
+- 测试：后端 117 通过 / 6 跳过；五节点 profile 85 通过；网页 31/31（含 `TZ=America/Chicago`）。
+- 详情见 [后端](backend/README.md) 与 [网页](web/README.md) 说明。

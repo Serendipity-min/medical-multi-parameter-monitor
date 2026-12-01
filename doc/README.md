@@ -1,5 +1,7 @@
 # 项目文档索引
 
+> **历史文档（9–10 月）。** 本目录为早期合同、方案与设计文档，保留作历史记录，不代表最终状态。2026-11-30 冻结后请读：[项目书](../docs/project-book/五板多参数监护仪项目书.md)（[PDF](../docs/project-book/五板多参数监护仪项目书.pdf)）、[维护手册](../docs/handbook/README.md)、[验收报告](../docs/acceptance/ACCEPTANCE-REPORT.md)、[复盘](../node-b/docs/PI-REVIEW/R135-RETROSPECTIVE-20261130.md)。以下“当前执行”等表述均指当时阶段。
+
 按 [v0.7 最终总合同](<多参数监护仪_总开发合同与系统方案_v0.7 .md>) 的 P / A / B 分工归档。
 P 当前执行 [第一阶段 v0.2 合同](P/01_第一阶段_MQTT云端/合同/P_第一阶段_GatewayC云端Web执行方案合同_v0.2.md)。
 第一阶段已完成合成数据 MQTT/TLS 功能闭环，当前补充首轮复核整改；第二阶段仅归档，不执行。P 文档按执行阶段、维护与历史分区，详见 P 索引。

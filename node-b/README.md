@@ -36,3 +36,11 @@
 ## 后续成功标准
 
 先以已知幅值和节律的**非人体工程源**证明 CH2 外部输入，再逐项引入 RLD 和呼吸调制，最后用已知变化阻抗检验 CH1。每轮固定源码、固件、输入设定、接线和取数工具，原件只增不改；“数值处于范围内”不构成准确度证明。
+
+## 当前状态（2026-11-30 冻结）
+
+上文为 2026-10-16 的阶段记录，最终状态以下列文档为准：[项目书](../docs/project-book/五板多参数监护仪项目书.md)（[PDF](../docs/project-book/五板多参数监护仪项目书.pdf)）、[维护手册](../docs/handbook/README.md)、[验收报告](../docs/acceptance/ACCEPTANCE-REPORT.md)、[复盘](docs/PI-REVIEW/R135-RETROSPECTIVE-20261130.md)。
+
+- B 板当前运行 “K6” 镜像（`624f6a86…`，44,776 B）：R125 的 K5 加屏幕北京时间（R133，`canopen/beijing_time.h`）。
+- `vendor-port/` 为厂家例程移植版，为已取消的人工对比测试（R129）准备，仅作离线留存。
+- B 镜像目前仍只能用 Codex 本地构建脚本复现，属已知缺口，见[手册 07](../docs/handbook/07-BUILD-FLASH-ROLLBACK.md)。
