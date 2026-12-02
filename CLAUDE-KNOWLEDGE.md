@@ -34,19 +34,14 @@
 - **本地工作区**：
   - `gateway/` 下有 361 个文件显示为已删除。这是负责人要求保持的状态，不要动；GitHub 上完整。看源码用 `git show HEAD:gateway/...`。
   - 未入库的本地文件：`PROGRESS.md`、`picture/`（现场照片、PDF 副本）、`node-b/Pi-review/`、`出口机 SSH（隧道）/`（内容看起来是 gateway 代码副本，用途未确认）、工程师意见 `新建 RTF 格式.rtf`、充电器照片 `3a114b96…jpg`，以及本文和 `CLAUDE.md`。
-- **进行中（2026-12-02）：R136，按工程师意见修订项目书。**
-  - 执行卡：`node-b/docs/PI-REVIEW/R136-PROJECT-BOOK-REVISION-CARD-20261202.md`。由算力机 Codex 执行，Claude 只下指令和审计。
-  - 意见共四条：
-    1. 框图简化；
-    2. ADS1292R 寄存器标出手册出处并截图；
-    3. 全文引脚和 3.3 V / 5 V / GND 复查；
-    4. 去 AI 废话，每个模块讲清“是什么、怎么用、数据从哪来、怎么传、到哪去”。
-  - 负责人确认的供电方式：
-    - 血氧模块和开发板 J5 用 **YL-1210** 适配器（只写型号）；
-    - GY-614 用板上 3.3 V；
-    - HKB-08B+ 写“由厂家提供的充电器供电”；
-    - 四块屏用板上 5 V。
-  - Codex 分支 `codex/project-book-engineer-review-20261202`，负责人已同意推送一次，不建 PR、不合并。回执写入 `node-b/docs/PI-REVIEW/R136-PROJECT-BOOK-REVISION-RECEIPT-20261202.md`，按卡 §4 的 A–F 审计。
+- **R136（2026-12-02）：按工程师意见修订项目书，已完成，PI 审计 PASS。**
+  - 执行卡 `node-b/docs/PI-REVIEW/R136-PROJECT-BOOK-REVISION-CARD-20261202.md`；回执 `R136-PROJECT-BOOK-REVISION-RECEIPT-20261202.md` 在 Codex 分支上。
+  - Codex 分支 `codex/project-book-engineer-review-20261202` @ `3afe9cd`，共三个提交，未合并入 main。
+  - 新 PDF 53 页（原 65 页），SHA `726a9597…`。框图由 20 张减为 9 张；10 个 ADS 寄存器都附手册出处和红框截图（`build/pdf/img/datasheet/`）；每个模块按五个问题组织；新增技术栈表。
+  - 供电写法（负责人确认）：血氧模块和开发板 J5 用 YL-1210；GY-614 用板上 3.3 V；HKB-08B+ 写“由厂家提供的充电器供电”；四屏用板上 5 V。
+  - 更正：SY8120 在开发板 U14，ADS 模块内是 ADP150。手册 01、03 仍写“模块内 SY8120”，尚未更正。附录 C 第 4 条因此改了一句，其余部分不变。
+  - 合并入 main 需负责人另行授权。
+- **Codex 调度方式**：Claude 经 SSH 登上算力机 `vps-20261127`，以 claudedev 用户运行 `codex exec`，在独立工作区 `~/workspaces/mmpm-r136` 执行。Codex 交 bundle，Claude 审计后推送。
 - **遗留（不阻塞）**：
   - D 定时帧缺失约 20%（OPEN）；
   - B 镜像仅凭仓库不能复现；
@@ -553,4 +548,4 @@ C ──SNTP 授时──> CANopen TIME ──> 各节点；四块屏和网页�
   3. `build_html.js` 生成 HTML，`print_pdf.js` 用 Chrome 加思源字体打印 PDF。
   - 照片在 `build/pdf/img/`，按二级标题的关键词插入。
   - 写成“**图 x：标题**”的段落会成为紧随其后那张图的图题。
-- **R136 修订**：进行中，见 §1。工程师曾质疑导联色标；答案是现行色标正确，修订版会补上出处。
+- **R136 修订**：已完成，见 §1。修订版在 Codex 分支上，尚未合入 main；修订版里板块和章节编号有调整（例如板块三 §3 改为技术栈）。

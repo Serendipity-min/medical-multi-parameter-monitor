@@ -15,4 +15,4 @@
 - 工作区 `gateway/` 显示的删除状态保持不动，查看源码用 `git show HEAD:gateway/...`；
 - 分析脚本用 `/home/claudedev/workspaces/mmpm-review/.venv/bin/python3 -s -E`；Node 在 `~/.local/bin`。
 
-当前任务（2026-12-02）：R136 项目书修订，由 Codex 执行，卡在 `node-b/docs/PI-REVIEW/R136-PROJECT-BOOK-REVISION-CARD-20261202.md`，等回执后审计。
+最近完成：R136 项目书修订（2026-12-02），审计 PASS，在分支 `codex/project-book-engineer-review-20261202` @3afe9cd，未合并。
