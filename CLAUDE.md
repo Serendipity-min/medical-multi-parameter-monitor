@@ -15,4 +15,4 @@
 - 工作区 `gateway/` 显示的删除状态保持不动，查看源码用 `git show HEAD:gateway/...`；
 - 分析脚本用 `/home/claudedev/workspaces/mmpm-review/.venv/bin/python3 -s -E`；Node 在 `~/.local/bin`。
 
-最近完成：R136 项目书修订（2026-12-02），审计 PASS，在分支 `codex/project-book-engineer-review-20261202` @3afe9cd，未合并。
+最近完成：R136 项目书修订（2026-12-02），审计 PASS，在分支 `codex/project-book-engineer-review-20261202` @5659cb1，未合并；R137 手册更正在 `codex/handbook-sy8120-fix-20261202` @767b20f，未合并。

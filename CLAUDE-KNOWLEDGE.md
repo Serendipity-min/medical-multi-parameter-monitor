@@ -36,10 +36,10 @@
   - 未入库的本地文件：`PROGRESS.md`、`picture/`（现场照片、PDF 副本）、`node-b/Pi-review/`、`出口机 SSH（隧道）/`（内容看起来是 gateway 代码副本，用途未确认）、工程师意见 `新建 RTF 格式.rtf`、充电器照片 `3a114b96…jpg`，以及本文和 `CLAUDE.md`。
 - **R136（2026-12-02）：按工程师意见修订项目书，已完成，PI 审计 PASS。**
   - 执行卡 `node-b/docs/PI-REVIEW/R136-PROJECT-BOOK-REVISION-CARD-20261202.md`；回执 `R136-PROJECT-BOOK-REVISION-RECEIPT-20261202.md` 在 Codex 分支上。
-  - Codex 分支 `codex/project-book-engineer-review-20261202` @ `3afe9cd`，共三个提交，未合并入 main。
-  - 新 PDF 53 页（原 65 页），SHA `726a9597…`。框图由 20 张减为 9 张；10 个 ADS 寄存器都附手册出处和红框截图（`build/pdf/img/datasheet/`）；每个模块按五个问题组织；新增技术栈表。
+  - Codex 分支 `codex/project-book-engineer-review-20261202` @ `5659cb1`，共四个提交，未合并入 main。修订 2 把五个模块小标题正式化为：功能概述 / 接口与配置 / 数据来源 / 传输链路 / 数据去向。
+  - 新 PDF 53 页（原 65 页），SHA `6845fb6f…`；本机副本 `picture/五板多参数监护仪项目书-R136修订版.pdf`。框图由 20 张减为 9 张；10 个 ADS 寄存器都附手册出处和红框截图（`build/pdf/img/datasheet/`）；每个模块按五个问题组织；新增技术栈表。
   - 供电写法（负责人确认）：血氧模块和开发板 J5 用 YL-1210；GY-614 用板上 3.3 V；HKB-08B+ 写“由厂家提供的充电器供电”；四屏用板上 5 V。
-  - 更正：SY8120 在开发板 U14，ADS 模块内是 ADP150。手册 01、03 仍写“模块内 SY8120”，尚未更正。附录 C 第 4 条因此改了一句，其余部分不变。
+  - 更正：SY8120 在开发板 U14，ADS 模块内是 ADP150。手册 01 的同一错误由 R137 更正：分支 `codex/handbook-sy8120-fix-20261202` @ `767b20f`，未合并。附录 C 第 4 条因此改了一句，其余部分不变。
   - 合并入 main 需负责人另行授权。
 - **Codex 调度方式**：Claude 经 SSH 登上算力机 `vps-20261127`，以 claudedev 用户运行 `codex exec`，在独立工作区 `~/workspaces/mmpm-r136` 执行。Codex 交 bundle，Claude 审计后推送。
 - **遗留（不阻塞）**：
@@ -150,7 +150,7 @@ C ──SNTP 授时──> CANopen TIME ──> 各节点；四块屏和网页�
 | E | UART5 PC12 TX / PD2 RX 115200（血压）；USART3 PB10/PB11 **9600 + CRC16-MODBUS**（屏）；USART1 调试；CAN1；IWDG |
 
 - **供电**：
-  - ADS1292R 用板上 5 V，模块内 SY8120 降压；TW-TTS 用 C 的 5 V；ESP-01S 用 C 板上 3.3 V 插座；GT 用 24 V（端子 PE | 0V | 24V），人体测试时用移动电源；
+  - ADS1292R 用板上 5 V（开发板电源经 SY8120/U14 开关降压，模块内是两颗 ADP150 线性稳压）；TW-TTS 用 C 的 5 V；ESP-01S 用 C 板上 3.3 V 插座；GT 用 24 V（端子 PE | 0V | 24V），人体测试时用移动电源；
   - 2026-12-02 负责人补充：血氧模块和开发板 J5 用 YL-1210 适配器；GY-614 用 3.3 V；HKB-08B+ 用厂家充电器；四块屏用板上 5 V。
 - **GT-246-4 拆段**：
 
