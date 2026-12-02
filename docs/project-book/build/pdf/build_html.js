@@ -32,16 +32,15 @@ const renderer = new marked.Renderer();
 
 function figure(inner, caption, cls = '') {
   fig += 1;
-  return `<figure class="${cls}">${inner}<figcaption>图 ${chapterLabel()}-${fig}　${caption}</figcaption></figure>`;
+  return `<figure class="${cls}">${inner}<figcaption>图 ${fig}：${caption}</figcaption></figure>`;
 }
-function chapterLabel() { return chapter <= 4 ? String(chapter) : '附'; }
 
 let lastHeading = '';
 let pendingCaption = null;   // 正文里手写的“**图 x：标题**”改作下一张图的图题
 for (const t of tokens) {
   if (t.type === 'heading') {
     const text = t.text.replace(/\*\*/g, '');
-    if (t.depth === 1) { chapter += 1; fig = 0; }
+    if (t.depth === 1) chapter += 1;
     const id = `h${++slug}`;
     if (t.depth <= 2) toc.push({ depth: t.depth, id, text });
     lastHeading = text.replace(/^[\d.]+\s*/, '').replace(/^附录\s*[A-D]\s*/, '');
@@ -54,6 +53,12 @@ for (const t of tokens) {
   }
   if (t.type === 'paragraph' && /^\*\*图\s*[^：:*]+[：:]/.test(t.raw.trim())) {
     pendingCaption = t.raw.trim().replace(/^\*\*图\s*[^：:*]+[：:]\s*/, '').replace(/\*\*$/, '');
+    continue;
+  }
+  const img = t.type === 'paragraph' && t.tokens?.length === 1 && t.tokens[0];
+  if (img?.type === 'image' && img.href.startsWith('build/pdf/img/datasheet/')) {
+    out.push(figure(`<img src="${img.href.slice('build/pdf/'.length)}" alt="${img.text}">`, pendingCaption, 'datasheet'));
+    pendingCaption = null;
     continue;
   }
   if (t.type === 'code' && t.lang === 'mermaid') {

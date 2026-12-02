@@ -81,3 +81,6 @@ figure.diagram .svg svg { max-width: 100% !important; height: auto; max-height: 
 figure.diagram.tall .svg svg { max-height: 200mm; }
 figure.wide { page: wide; break-before: page; break-after: page; }
 figure.wide .svg svg { max-width: 100% !important; max-height: 160mm; height: auto; }
+
+figure.datasheet img { width: 100%; max-height: 177mm; object-fit: contain; }
+table:has(tbody > tr:last-child:nth-child(-n+4)) { break-inside: avoid; }
